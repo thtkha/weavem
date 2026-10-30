@@ -16,6 +16,7 @@ import time
 from .config import resolve_project
 from .contracts import ContractError, Manifest, SourceSpec, module_leaf, require_supported_runtime, sha256_file, source_digest
 from .store import ArtifactRef, LocalStore, TaskStore
+from .interfaces import source_interface
 
 
 class BuildError(RuntimeError):
@@ -163,15 +164,15 @@ def _smoke(staging: Path) -> None:
 
 
 def _manifest(spec: SourceSpec, leaf: str, artifact_name: str, artifact: Path,
-              source_hash: str, build: dict[str, str]) -> Manifest:
+              source_hash: str, build: dict[str, str], *, interface: dict) -> Manifest:
     return Manifest(
-        schema=1, task_id=spec.task_id, version=spec.version, backend=spec.backend,
+        schema=2, task_id=spec.task_id, version=spec.version, backend=spec.backend,
         module_leaf=leaf, export=spec.export, artifact_name=artifact_name,
         artifact_sha256=sha256_file(artifact), artifact_size=artifact.stat().st_size,
         source_digest=source_hash, python_cache_tag=sys.implementation.cache_tag,
         platform=sysconfig.get_platform(), ext_suffix=(importlib.machinery.EXTENSION_SUFFIXES[0] if spec.backend == "cython" else None),
         dependencies=spec.dependencies, build=build, description=spec.description,
-        inputs=spec.inputs, output=spec.output,
+        inputs=spec.inputs, output=spec.output, interface=interface,
     )
 
 
@@ -201,7 +202,9 @@ def build(task_dir: str | Path, *, work_dir: str | Path | None = None,
     try:
         snapshot_root, snapshot_source = _snapshot(config, source, staging)
         _check_snapshot(snapshot_root, snapshot_source)
-        source_hash = source_digest(snapshot_source.read_bytes(), spec.to_mapping())
+        source_bytes = snapshot_source.read_bytes()
+        source_hash = source_digest(source_bytes, spec.to_mapping())
+        interface = source_interface(source_bytes, spec.export)
         leaf = module_leaf(spec.task_id, spec.version, source_hash)
         if spec.backend == "python":
             artifact = _build_python(snapshot_source, staging, leaf)
@@ -213,7 +216,7 @@ def build(task_dir: str | Path, *, work_dir: str | Path | None = None,
         else:
             raise BuildError(f"unsupported backend: {spec.backend}")
         _safe_rmtree(snapshot_root)
-        manifest = _manifest(spec, leaf, artifact.name, artifact, source_hash, build_facts)
+        manifest = _manifest(spec, leaf, artifact.name, artifact, source_hash, build_facts, interface=interface)
         (staging / "manifest.json").write_bytes(manifest.to_json_bytes())
         _smoke(staging)
         _safe_rmtree(staging / "__pycache__")

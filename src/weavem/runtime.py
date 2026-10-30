@@ -162,13 +162,15 @@ def _load_local(path: Path, project: ProjectConfig, policy: TaskPolicy | None):
             manifest, export = _local_loaded[key]
             _check_policy(manifest, policy)
             return export
+        from .interfaces import source_interface
+        interface = source_interface(raw, spec.export)
         # Path salt keeps two editable copies independent, even with equal content.
         salt = sha256((str(source) + digest).encode()).hexdigest()
         leaf = f"_weavem_dev_{salt}"
         if leaf in sys.modules:
             raise IntegrityError("local task module leaf is already occupied")
         if spec.backend == "python":
-            manifest = _manifest(spec, leaf, f"{leaf}.py", source, digest, {"backend": "python"})
+            manifest = _manifest(spec, leaf, f"{leaf}.py", source, digest, {"backend": "python"}, interface=interface)
             manifest = replace(manifest, artifact_sha256=sha256(raw).hexdigest(), artifact_size=len(raw))
             payload = source
             temporary = None
@@ -180,7 +182,7 @@ def _load_local(path: Path, project: ProjectConfig, policy: TaskPolicy | None):
             snapshot.write_bytes(raw)
             try:
                 payload, facts = _build_cython(snapshot, stage, leaf)
-                manifest = _manifest(spec, leaf, payload.name, payload, digest, {"backend": "cython", **facts})
+                manifest = _manifest(spec, leaf, payload.name, payload, digest, {"backend": "cython", **facts}, interface=interface)
             except BaseException:
                 temporary.cleanup()
                 raise
