@@ -1,7 +1,8 @@
 # Core evolution — implementation record
 
-**Status: contracts recorded; implementation not yet verified.** Approved on
-2026-10-30. This is unreleased work, not the published 0.1.0a2 manual.
+**Status: core and separate editor integration locally verified.** Approved on
+2026-10-30. This is unreleased work, not the published 0.1.0a2 manual. No main
+merge, push or release is implied.
 
 ## Outcome and invariants
 
@@ -19,8 +20,8 @@ remains runnable and is not rewritten by the visual editor.
 ## Branches and ownership
 
 - `feat/core-contracts` starts at `main` revision `f7758af`.
-- `feat/editor-core-contracts` will start at `prototype/node-editor` revision
-  `6fbe050` and integrate the completed core changes. UI code must not enter the
+- `feat/editor-core-contracts` starts at `prototype/node-editor` revision
+  `6fbe050` and integrates the completed core changes. UI code must not enter the
   core branch or main. The existing prototype stays preserved.
 - Leader owns contract coordination, integration, evidence and final review.
 - Lane A owns project inspection, configuration/discovery, diagnostics and
@@ -73,12 +74,58 @@ and serial execution integration have landed:
 | `fbdabce` | Composition and revision-safe source authoring | 23 unit checks; 4 real Prefect handwritten/generated parity checks including native fan-in |
 | `e97ccc3` | Public observations, CLI custom-root integration and consistent loader snapshots | 71 affected integration checks; 8 final focused checks; Python 3.12 import smoke |
 
-Independent full core acceptance is running at `e97ccc3` under
-`.artifacts/node-editor/core-evolution/acceptance/`. Installed candidate and
-separate editor integration remain pending. Earlier sandbox socket failures are
-retained in lane logs; host-permission reruns passed. Previous prototype test
-counts are
-not evidence for this change. Retain new disposable evidence under the already
+Independent core acceptance passed: 224 Python tests at `e97ccc3`, a core-only
+wheel archived at documentation checkpoint `d429c71`, its 32-command installed
+gate and a native diamond-flow Python/CLI parity probe. Dependencies were
+explicitly reused in the isolated consumer, not freshly resolved from a package
+index. Evidence: `.artifacts/node-editor/core-evolution/acceptance/`.
+
+Commit `eea6d2f` subsequently added exact-byte metadata/source hash guards to the
+normal local-flow loader for all consumers, retaining the authoring snapshot
+lock; four focused snapshot/hash tests passed. The combined editor verification
+below includes this addition.
+
+## Separate editor integration acceptance
+
+`feat/editor-core-contracts` is locally complete at `56e19aa`, starting from the
+preserved prototype `6fbe050` and integrating the core branch. It uses public
+inspection/interfaces, shared composition generation and transactional source
+authoring. The root checkout remains core-only.
+
+Fresh local integrated evidence:
+
+- 314 combined Python tests, 41 frontend unit tests and 77 Chromium tests passed;
+  typecheck, lint and production build passed.
+- Actual pointer gestures authored A→B, A→C, B→D and C→D. B was a published
+  schema-2 native task with its author source removed. UI inputs/defaults came
+  from the manifest, not prose metadata.
+- GUI/API and CLI/Python after browser/bridge shutdown returned the same total
+  32, exact arguments, four calls and A/C/B/D order despite reversed canvas
+  insertion order. Correct step identities and traced values were checked.
+- The exact final installed candidate passed the 32-command handoff gate.
+  No-Node source-distribution reconstruction retained all 42 package files and
+  three UI assets byte-for-byte.
+- An initial 313-test run found a real scaffold/snapshot merge regression;
+  `123c7f1` corrected it, with RED/GREEN evidence and a fresh 314-test pass. The
+  original failure and earlier verifier-assumption failures remain recorded.
+
+Final candidate SHA-256:
+`3ea914823024ebf49526645c0e666bf8dc61f3964f6102ad4bdc35e4259ca4dc`.
+Evidence: `.artifacts/node-editor/core-evolution/final-editor-acceptance/`.
+The detailed record and reusable verifier live on the integration branch:
+`docs/project/core-editor-final-acceptance.md` and
+`scripts/verify-core-editor.mjs`.
+
+This is Linux x86_64 / Python 3.14.8 evidence, with dependency reuse explicitly
+recorded. Hosted CI, other supported Python/OS environments and fresh network
+installation are not newly proven. Main and the original prototype are unchanged;
+owner review and explicit merge/release authorization remain separate gates.
+
+## Evidence retention and remaining gates
+
+Earlier sandbox socket failures are retained; host-permission reruns passed.
+Previous prototype counts were not counted as proof for these changes.
+Retain new disposable evidence under the already
 approved gitignored `.artifacts/node-editor/core-evolution/` directory, with
 separate lane directories and isolated Prefect state. Never overwrite earlier
 reports or use legacy graph-executor tests as saved-Python parity proof.

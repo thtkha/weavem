@@ -31,6 +31,8 @@ alternative, review gates, and decisions that must survive agent handoffs.
 
 - [Core evolution](core-evolution.md): approved, unreleased core contracts,
   staged implementation and acceptance record.
+- [Core-backed editor acceptance](core-editor-final-acceptance.md): final local
+  installed-candidate and real pointer-wired branching verification.
 
 The [node-editor prototype](node-editor-prototype.md) records the current
 interactive-UI experiment. It is not part of the released Python user manual.
