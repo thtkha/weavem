@@ -12,9 +12,9 @@ prototype's editor commands, packaging and security alongside the new core.
 
 Fresh checks: 48 focused adapter/persistence/interface/discovery tests and 38
 actual HTTP/worker/Prefect/saved-flow tests passed. Frontend typecheck, lint,
-build and 41 unit tests passed. A complete Chromium regression rerun is pending;
-one earlier mock fixture was corrected to supply a core declaration rather than
-pretend legacy prose proves a callable signature. Evidence is under the approved
+build and 41 unit tests passed. The complete Chromium regression rerun passed
+all 77 tests; one earlier mock fixture was corrected to supply a core declaration
+rather than pretend legacy prose proves a callable signature. Evidence is under the approved
 `.artifacts/node-editor/core-evolution/editor-acceptance/` directory in the main
 checkout, not a claim of installed candidate or real browser fan-in acceptance.
 
