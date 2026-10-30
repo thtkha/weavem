@@ -29,6 +29,9 @@ alternative, review gates, and decisions that must survive agent handoffs.
 
 ## Reports and evidence
 
+- [Core evolution](core-evolution.md): approved, unreleased core contracts,
+  staged implementation and acceptance record.
+
 The [node-editor prototype](node-editor-prototype.md) records the current
 interactive-UI experiment. It is not part of the released Python user manual.
 

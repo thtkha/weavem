@@ -80,16 +80,19 @@ def resolve_project(project: str | Path | None = None, *, cwd: str | Path | None
                 return _bound(root, value)
         return root / default
     raw_paths = settings.get("flow_paths", ["flows"])
-    if not isinstance(raw_paths, list) or not raw_paths or any(not isinstance(p, str) or not p.strip() for p in raw_paths):
+    if (not isinstance(raw_paths, list) or not raw_paths
+            or any(not isinstance(path, str) or not path.strip() for path in raw_paths)):
         raise ContractError("flow_paths must be a non-empty array of directory strings")
-    # Keep lexical paths until safety checks, so normalization cannot hide symlinks.
     paths = []
     for value in raw_paths:
         lexical = Path(value).expanduser()
-        if not lexical.is_absolute(): lexical = root / lexical
-        if any(p.is_symlink() for p in (lexical, *lexical.parents)):
+        if not lexical.is_absolute():
+            lexical = root / lexical
+        # Check before resolve(): normalization must not conceal symlink roots.
+        if any(part.is_symlink() for part in (lexical, *lexical.parents)):
             raise ContractError(f"symlinked flow directory is not allowed: {lexical}")
         normalized = lexical.resolve()
-        if normalized not in paths: paths.append(normalized)
+        if normalized not in paths:
+            paths.append(normalized)
     return ProjectConfig(root=root, store_path=choice(store, "WEAVEM_STORE", ("store", "store_path"), "task-store"),
                          work_dir=choice(work_dir, "WEAVEM_ARTIFACTS_DIR", ("work_dir", "artifacts_dir"), ".artifacts"), config_path=config_path, flow_paths=tuple(paths))

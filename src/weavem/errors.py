@@ -1,4 +1,4 @@
-"""Structured task failures suitable for people and editor clients."""
+"""Optional structured failures and bounded, transport-neutral diagnostics."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -32,6 +32,8 @@ class TaskError(Exception):
 
 def serialize_error(error: BaseException, *, limit: int = 4096) -> dict[str, Any]:
     """Return bounded, explicit public error fields without leaking locals."""
+    if type(limit) is not int or limit < 0:
+        raise ValueError("error serialization limit must be a non-negative integer")
     current: BaseException | None = error
     seen: set[int] = set()
     while current is not None and id(current) not in seen:
@@ -46,7 +48,7 @@ def serialize_error(error: BaseException, *, limit: int = 4096) -> dict[str, Any
         current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
     try:
         message = str(error)
-    except BaseException:
+    except Exception:
         message = "<unprintable error>"
     return _bound({"type": type(error).__name__, "message": message}, limit)
 

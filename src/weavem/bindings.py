@@ -35,38 +35,40 @@ def read_bindings(project: ProjectConfig) -> dict[str, TaskBinding]:
     tasks = data.get("tasks", {})
     if not isinstance(tasks, dict):
         raise ContractError("tasks must be a table")
-    result: dict[str, TaskBinding] = {}
-    for alias, raw in tasks.items():
-        if not isinstance(alias, str) or not alias or not isinstance(raw, dict):
-            raise ContractError("each task binding must be a named table")
-        unknown = set(raw) - {"path", "release", "source", "manifest_sha256"}
-        if unknown:
-            raise ContractError(f"unknown task binding fields: {', '.join(sorted(unknown))}")
-        path, release = raw.get("path"), raw.get("release")
-        source, digest = raw.get("source"), raw.get("manifest_sha256")
-        if (path is None) == (release is None):
-            raise ContractError(f"task binding {alias} requires exactly one of path or release")
-        if path is not None:
-            if not isinstance(path, str) or not path:
-                raise ContractError(f"task binding {alias} path must be a string")
-            if source is not None or digest is not None:
-                raise ContractError(f"path task binding {alias} cannot specify release metadata")
-            candidate = (project.root / path).resolve()
-            try:
-                candidate.relative_to(project.root.resolve())
-            except ValueError as exc:
-                raise ContractError(f"task binding {alias} path escapes project") from exc
-            result[alias] = TaskBinding(alias=alias, path=candidate)
-        else:
-            if not isinstance(release, str) or not _RELEASE.fullmatch(release):
-                raise ContractError(f"task binding {alias} release must be id==version")
-            _validate_identity(*release.split("==", 1))
-            if not isinstance(source, str) or not source:
-                raise ContractError(f"released task binding {alias} requires an explicit source path")
-            if not isinstance(digest, str) or not _HEX.fullmatch(digest):
-                raise ContractError(f"released task binding {alias} requires manifest_sha256")
-            result[alias] = TaskBinding(alias=alias, release=release, source=source, manifest_sha256=digest)
-    return result
+    return {alias: parse_binding(project, alias, raw) for alias, raw in tasks.items()}
+
+
+def parse_binding(project: ProjectConfig, alias: str, raw: object) -> TaskBinding:
+    """Validate one binding; strict readers and resilient inspection share this contract."""
+    if not isinstance(alias, str) or not alias or not isinstance(raw, dict):
+        raise ContractError("each task binding must be a named table")
+    unknown = set(raw) - {"path", "release", "source", "manifest_sha256"}
+    if unknown:
+        raise ContractError(f"unknown task binding fields: {', '.join(sorted(unknown))}")
+    path, release = raw.get("path"), raw.get("release")
+    source, digest = raw.get("source"), raw.get("manifest_sha256")
+    if (path is None) == (release is None):
+        raise ContractError(f"task binding {alias} requires exactly one of path or release")
+    if path is not None:
+        if not isinstance(path, str) or not path:
+            raise ContractError(f"task binding {alias} path must be a string")
+        if source is not None or digest is not None:
+            raise ContractError(f"path task binding {alias} cannot specify release metadata")
+        candidate = (project.root / path).resolve()
+        try:
+            candidate.relative_to(project.root.resolve())
+        except ValueError as exc:
+            raise ContractError(f"task binding {alias} path escapes project") from exc
+        return TaskBinding(alias=alias, path=candidate)
+    else:
+        if not isinstance(release, str) or not _RELEASE.fullmatch(release):
+            raise ContractError(f"task binding {alias} release must be id==version")
+        _validate_identity(*release.split("==", 1))
+        if not isinstance(source, str) or not source:
+            raise ContractError(f"released task binding {alias} requires an explicit source path")
+        if not isinstance(digest, str) or not _HEX.fullmatch(digest):
+            raise ContractError(f"released task binding {alias} requires manifest_sha256")
+        return TaskBinding(alias=alias, release=release, source=source, manifest_sha256=digest)
 
 
 def resolve_binding(bindings: Mapping[str, TaskBinding] | ProjectConfig, alias: str) -> TaskBinding:
