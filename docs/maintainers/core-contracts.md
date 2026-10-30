@@ -51,6 +51,15 @@ rewritten, and a published identity cannot be reused for different bytes.
 Older Weavem readers correctly reject schema 2; new readers support existing
 schema-1 releases. No additional author-maintained parameter metadata is needed.
 
+The public inspection helpers are `source_interface(source, export='run')` and
+`legacy_interface(inputs=(), output='Any', description=None)` in
+`weavem.interfaces`. Interface schema 1 contains `origin`, `complete`,
+`parameters`, `returns`, `description` and `limitations`. Parameter entries
+preserve `kind`, `required`, `has_default` and `default_known`; `default` is
+present only when safely known. Additional field/choice descriptions are
+advisory, not runtime guarantees. Legacy prose does not become a fabricated
+callable signature.
+
 ## Composition semantics
 
 The public composition layer validates supported calls and emits ordinary flow
@@ -83,12 +92,43 @@ Use stable dependency ordering, preserving an already-valid authored order.
 Support node/call identity comments for round-trip without coupling execution to
 canvas coordinates. Arbitrary Python is not promised a universal graph parser.
 
+Public operations are `validate_composition(data, aliases=None, interfaces=None)`
+and `emit_flow(data, export=None)` in `weavem.composition`. The initial mapping
+contract is:
+
+```json
+{
+  "schema": 1,
+  "name": "document_summary",
+  "steps": [
+    {"id": "read", "task": "read_document", "arguments": {
+      "path": {"kind": "literal", "value": "report.txt"}
+    }},
+    {"id": "summarize", "task": "summarize", "arguments": {
+      "text": {"kind": "result", "step": "read", "path": ["body"]}
+    }}
+  ],
+  "outputs": {"summary": {"kind": "result", "step": "summarize"}}
+}
+```
+
+The validator returns a `CompositionPlan`; the emitter returns Python source.
+Omitting `path` selects the whole result. Generic `weavem-step` comments retain
+call identity. These records have no browser coordinates or rendering policy.
+
 ## Safe source authoring
 
 Public `weavem.authoring` operations read source/metadata/revision and write with
 an expected revision; `weavem.composition` validates and emits supported source.
 Keep files in their ordinary configured flow locations and preserve existing
 source filenames. New definitions use the first configured flow root.
+
+Operations are `read_flow(name, project=None, companion_names=())` and
+`write_flow(name, source, metadata, expected_revision, project=None,
+companions=None)`; companion arguments are keyword-only. They return a
+`FlowDocument` with raw source/metadata text, parsed flow specification, paths,
+revision and requested opaque companion bytes. A new definition requires a
+null expected revision; replacement requires the matching current revision.
 
 Source/metadata writes require process locking, journal-backed atomic recovery,
 path/symlink checks and stale-revision rejection. Adapters may explicitly include
@@ -113,6 +153,15 @@ results, exceptions or Prefect retry decisions. Report ordinary observer
 failures separately; do not suppress process-control exceptions. No new run
 database/event bus is needed. The editor's limited source tracing remains an
 adapter, not a claim to trace every Python construct.
+
+Current source exports `observe(callback)` and `TaskError` from `weavem`.
+`observe` is a synchronous context manager yielding an observation scope with
+bounded `observer_errors`. Events carry schema 1, event name, invocation identity
+and task/flow identity, not argument/result payloads. Available facts are
+`task.invocation.started`, `task.resolved`, `task.invocation.completed`,
+`task.invocation.failed`, `flow.loaded`, and flow invocation started/completed/
+failed. These are not Prefect orchestration-state transitions. Callbacks can run
+on task-runner threads and must synchronize their own shared mutable state.
 
 ## Verification contract
 

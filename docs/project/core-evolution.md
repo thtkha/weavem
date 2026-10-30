@@ -63,7 +63,21 @@ remains runnable and is not rewritten by the visual editor.
 
 ## Evidence and current state
 
-Implementation and acceptance are pending. Previous prototype test counts are
+Documentation checkpoint committed as `3cb220a`; the independent core slices
+and serial execution integration have landed:
+
+| Commit | Work | Lane verification (not final integrated acceptance) |
+| --- | --- | --- |
+| `0e49a56` | Resilient inspection, shared discovery/binding validation, diagnostics/errors | 37 focused and legacy tests |
+| `bcfef00` | Callable interfaces and schema-2 task artifacts | 41 compatibility/Prefect checks; 11 final interface/manifest checks |
+| `fbdabce` | Composition and revision-safe source authoring | 23 unit checks; 4 real Prefect handwritten/generated parity checks including native fan-in |
+| `e97ccc3` | Public observations, CLI custom-root integration and consistent loader snapshots | 71 affected integration checks; 8 final focused checks; Python 3.12 import smoke |
+
+Independent full core acceptance is running at `e97ccc3` under
+`.artifacts/node-editor/core-evolution/acceptance/`. Installed candidate and
+separate editor integration remain pending. Earlier sandbox socket failures are
+retained in lane logs; host-permission reruns passed. Previous prototype test
+counts are
 not evidence for this change. Retain new disposable evidence under the already
 approved gitignored `.artifacts/node-editor/core-evolution/` directory, with
 separate lane directories and isolated Prefect state. Never overwrite earlier
