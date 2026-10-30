@@ -40,10 +40,14 @@ def _regular_tree(path: Path) -> None:
         raise IntegrityError(f"symlinked flow path is not allowed: {path}")
 
 
-def _spec(project, name: str) -> tuple[FlowSpec, Path]:
-    if (not name.isidentifier() or keyword.iskeyword(name)
+def _local_name(name: str) -> None:
+    if (not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name)
             or (name.startswith("__") and name.endswith("__"))):
         raise FlowError("local flow name must be a non-reserved Python identifier")
+
+
+def _spec(project, name: str) -> tuple[FlowSpec, Path]:
+    _local_name(name)
     from .flow_sources import flow_metadata_path
     sidecar = flow_metadata_path(project, name)
     root = sidecar.parent
@@ -144,7 +148,7 @@ _PIN_SCRIPT = (
 )
 
 
-def _run_flow_tests(project, name, source, raw, pins) -> None:
+def _run_flow_tests(project, name, source, raw, pins, spec) -> None:
     tests = project.root / "tests" / "flows" / name
     _regular_tree(tests)
     if not tests.is_dir():
@@ -155,6 +159,10 @@ def _run_flow_tests(project, name, source, raw, pins) -> None:
         (sandbox / "flows" / "__init__.py").write_text("")
         snapshot = sandbox / "flows" / source.name
         snapshot.write_bytes(raw)
+        # The snapshot is a coherent local project, so generated tests can use
+        # the same public loader for default, custom and external source roots.
+        metadata = '[flow]\n' + ''.join(f'{key} = {json.dumps(value)}\n' for key, value in spec.to_mapping().items())
+        (sandbox / "flows" / f"{name}.toml").write_text(metadata, encoding="utf-8")
         shutil.copytree(tests, sandbox / "tests")
         (sandbox / "weavem.toml").write_text("[weavem]\n")
         script = _PIN_SCRIPT + (
@@ -223,7 +231,7 @@ def build_flow(name, *, project=None, work_dir=None) -> ArtifactRef:
     pins, deps = _pins(config, spec)
     raw = source.read_bytes()
     config.work_dir.mkdir(parents=True, exist_ok=True)
-    _run_flow_tests(config, name, source, raw, pins)
+    _run_flow_tests(config, name, source, raw, pins, spec)
     digest = source_digest(raw, spec.to_mapping() | {"task_dependencies": list(deps)})
     leaf = f"_weavem_flow_{digest}"
     stage = Path(tempfile.mkdtemp(prefix="flow-candidate-", dir=config.work_dir))
@@ -366,19 +374,35 @@ def load_flow(flow_id, version, *, store=None, project=None):
         current = validate_flow(ref, store=actual)
         if current.to_json_bytes() != identity:
             raise IntegrityError("published flow manifest changed after load")
-        with bound_tasks(_release_pins(current, actual)):
-            return source_flow.fn(*args, **kwargs)
+        from .observation import _invocation
+        with _invocation('flow', flow=current.flow_id, version=current.version, source_kind='release'):
+            with bound_tasks(_release_pins(current, actual)):
+                return source_flow.fn(*args, **kwargs)
 
     wrapped = source_flow.with_options()
     wrapped.fn = pinned
+    from .observation import _emit
+    _emit('flow.loaded', flow=manifest.flow_id, version=manifest.version, source_kind='release')
     return wrapped
 
 
 def load_local_flow(name, *, project=None):
     """Load editable flow code; alias bindings stay anchored to the selected project."""
     config = resolve_project(project)
-    spec, source = _spec(config, name)
-    raw = source.read_bytes()
+    _local_name(name)
+    from .authoring import _process_lock, _recover_journal
+    from .flow_sources import flow_metadata_path
+    metadata_path = flow_metadata_path(config, name)
+    try:
+        # Cooperate with authoring transactions, then release the lock before
+        # importing/executing user code. Runtime source keeps Python's own
+        # encoding/size support rather than acquiring visual-authoring limits.
+        with _process_lock(metadata_path.parent):
+            _recover_journal(metadata_path)
+            spec, source = _spec(config, name)
+            raw = source.read_bytes()
+    except OSError as exc:
+        raise FlowError(f"cannot read flow source: {exc}") from exc
     # Every local load is an independent source snapshot, not an immutable release.
     leaf = "_weavem_local_flow_" + hashlib.sha256(str(source).encode() + raw).hexdigest() + f"_{time.time_ns()}"
     loader = importlib.util.spec_from_file_location(leaf, source)
@@ -398,11 +422,15 @@ def load_local_flow(name, *, project=None):
 
     @functools.wraps(value.fn)
     def local(*args, **kwargs):
-        with bound_project(config):
-            return value.fn(*args, **kwargs)
+        from .observation import _invocation
+        with _invocation('flow', flow=spec.flow_id, version=spec.version, source_kind='local'):
+            with bound_project(config):
+                return value.fn(*args, **kwargs)
 
     wrapped = value.with_options()
     wrapped.fn = local
+    from .observation import _emit
+    _emit('flow.loaded', flow=spec.flow_id, version=spec.version, source_kind='local')
     return wrapped
 
 

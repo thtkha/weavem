@@ -47,4 +47,7 @@ def flow_definitions(config: ProjectConfig) -> dict[str, Path]:
 
 def flow_metadata_path(config: ProjectConfig, name: str) -> Path:
     """Resolve an existing definition or the first configured creation root."""
-    return flow_definitions(config).get(name, flow_directories(config)[0] / f'{name}.toml')
+    paths = flow_candidates(config).get(name, ())
+    if len(paths) > 1:
+        raise ContractError(f'ambiguous local flow {name}: ' + ' and '.join(map(str, paths)))
+    return paths[0] if paths else flow_directories(config)[0] / f'{name}.toml'

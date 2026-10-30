@@ -292,16 +292,23 @@ def task(task_id: str, version: str | None = None, *, store: TaskStore | str | P
             return ref, requested_id, requested_version
 
     def invoke(*args: Any, **kwargs: Any) -> Any:
-        if version is not None and _bound_task_refs.get() is not None:
-            raise IntegrityError("released flows must use declared task aliases, not direct task ID/version calls")
-        if version is None and _bound_task_refs.get() is None:
-            from .bindings import resolve_binding
-            if project_config is None:
-                raise IntegrityError("released task alias invoked outside its flow binding context")
-            binding = resolve_binding(project_config, task_id)
-            if binding.path is not None:
-                return _load_local(binding.path, project_config, policy)(*args, **kwargs)
-        ref, requested_id, requested_version = resolve_ref()
-        export = load_export(ref, task_id=requested_id, version=requested_version, policy=policy)
-        return export(*args, **kwargs)
+        from .observation import _emit, _invocation
+        with _invocation('task', task=task_id, version=version) as invocation_id:
+            if version is not None and _bound_task_refs.get() is not None:
+                raise IntegrityError("released flows must use declared task aliases, not direct task ID/version calls")
+            if version is None and _bound_task_refs.get() is None:
+                from .bindings import resolve_binding
+                if project_config is None:
+                    raise IntegrityError("released task alias invoked outside its flow binding context")
+                binding = resolve_binding(project_config, task_id)
+                if binding.path is not None:
+                    export = _load_local(binding.path, project_config, policy)
+                    _emit('task.resolved', invocation_id=invocation_id, task=task_id,
+                          version=version, source_kind='local')
+                    return export(*args, **kwargs)
+            ref, requested_id, requested_version = resolve_ref()
+            export = load_export(ref, task_id=requested_id, version=requested_version, policy=policy)
+            _emit('task.resolved', invocation_id=invocation_id, task=task_id,
+                  version=version, source_kind='release')
+            return export(*args, **kwargs)
     return prefect_task(**task_options)(invoke)
