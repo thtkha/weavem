@@ -239,9 +239,9 @@ def _new_flow(args):
         f'source = "{name}.py"\nexport = "{name}"\ntasks = []\n', encoding="utf-8")
     tests.mkdir(parents=True)
     (tests / "test_flow.py").write_text(
-        f"import unittest\nfrom pathlib import Path\nfrom weavem.flows import load_local_flow\n\n"
+        "import unittest\nfrom weavem.flows import load_local_flow\n\n"
         "class FlowTests(unittest.TestCase):\n"
-        f"    def test_result(self):\n        self.assertIsNone(load_local_flow({name!r}, project=Path(__file__).resolve().parents[3]).fn())\n", encoding="utf-8")
+        f"    def test_result(self):\n        self.assertIsNone(load_local_flow({name!r}).fn())\n", encoding="utf-8")
 
 
 def _run_flow(args):

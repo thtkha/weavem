@@ -83,6 +83,7 @@ class FlowDiscoveryTests(unittest.TestCase):
             _new_flow(Namespace(name='scaffold',project=str(root)))
             self.assertTrue((root/'pipelines/scaffold.toml').exists())
             generated=(root/'tests/flows/scaffold/test_flow.py').read_text()
-            self.assertIn('load_local_flow',generated)
+            self.assertIn("load_local_flow('scaffold').fn()",generated)
+            self.assertNotIn('__file__',generated)
             self.assertNotIn(str(root),generated)
             validate_source_flow('scaffold',project=root)
