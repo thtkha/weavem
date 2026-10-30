@@ -39,7 +39,7 @@ def _error_text(error: BaseException) -> str:
         return type(error).__name__
 
 
-_NODE_COMMENT = re.compile(r"^\s*#\s*weavem-node:\s*(.+?)\s*$")
+_NODE_COMMENT = re.compile(r"^\s*#\s*weavem-(?:node|step):\s*(.+?)\s*$")
 
 
 class _GeneratedFlowTrace:

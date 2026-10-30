@@ -174,7 +174,7 @@ describe('draft model', () => {
 
   it('still permits another wire to a distinct available input on an already connected task', () => {
     const draft = createDemoDraft();
-    draft.catalog.tasks.find((task) => task.taskId === 'text.normalize')!.inputs = ['documents', 'extra'];
+    draft.catalog.tasks.find((task) => task.taskId === 'text.normalize')!.interface = { schema: 1, complete: true, parameters: [{ name: 'documents', kind: 'positional_or_keyword' }, { name: 'extra', kind: 'keyword_only' }] };
     draft.edges[0].argument = 'documents';
     expect(canConnectNodes(draft, 'demo-read', 'demo-normalize')).toBe(true);
     const linked = connectNodes(draft, 'demo-read', 'demo-normalize');
@@ -193,11 +193,26 @@ describe('draft model', () => {
     expect(moved.edges[0].argument).toBe('normalized_documents');
   });
 
-  it('recognizes a conservative name-and-annotation input description', () => {
-    const catalog = { ...demoCatalog, tasks: [demoCatalog.tasks[0], { ...demoCatalog.tasks[1], inputs: ['text: str', 'natural language prose'] }] };
+  it('does not invent a connection argument from legacy descriptive inputs', () => {
+    const catalog = { ...demoCatalog, tasks: [demoCatalog.tasks[0], { ...demoCatalog.tasks[1], interface: undefined, inputs: ['text: str'] }] };
     const first = addTask(createEmptyDraft(catalog), catalog.tasks[0].key);
     const second = addTask(first, catalog.tasks[1].key);
-    expect(connectNodes(second, first.nodes[0].id, second.nodes[1].id).edges[0].argument).toBe('text');
+    expect(connectNodes(second, first.nodes[0].id, second.nodes[1].id).edges[0].argument).toBeUndefined();
+  });
+
+  it('uses core parameter declarations even when descriptive inputs disagree', () => {
+    const task = { ...demoCatalog.tasks[1], inputs: ['wrong prose'], interface: { schema: 1 as const, complete: true, parameters: [
+      { name: 'ignored', kind: 'positional_only' as const }, { name: 'body', kind: 'keyword_only' as const },
+    ] } };
+    const catalog = { ...demoCatalog, tasks: [demoCatalog.tasks[0], task] };
+    const first = addTask(createEmptyDraft(catalog), catalog.tasks[0].key);
+    const second = addTask(first, task.key);
+    const linked = connectNodes(second, first.nodes[0].id, second.nodes[1].id);
+    expect(linked.edges[0].argument).toBe('body');
+    expect(parseDraft(serializeDraft(linked)).catalog.tasks[1].interface).toEqual(task.interface);
+    task.interface.complete = false;
+    const unknown = addTask(addTask(createEmptyDraft(catalog), catalog.tasks[0].key), task.key);
+    expect(eligibleTargetArguments(unknown, unknown.nodes[1].id)).toEqual([]);
   });
 
   it('can clear a mapping without deleting its wire', () => {

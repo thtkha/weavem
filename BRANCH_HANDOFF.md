@@ -6,7 +6,24 @@ Continuation: `feat/editor-core-contracts`, based on preserved
 is changed. Earlier prototype decisions and acceptance remain in Git history
 and [editor integration](docs/project/editor-integration.md).
 
-**Status: core merged; editor adapter migration and fresh acceptance pending.**
+**Status: adapter migration implemented; final installed/browser acceptance pending.**
+Core merge `f2fea5f` and revision-guard follow-up merge `1598573` preserve the
+prototype's editor commands, packaging and security alongside the new core.
+
+Fresh checks: 48 focused adapter/persistence/interface/discovery tests and 38
+actual HTTP/worker/Prefect/saved-flow tests passed. Frontend typecheck, lint,
+build and 41 unit tests passed. A complete Chromium regression rerun is pending;
+one earlier mock fixture was corrected to supply a core declaration rather than
+pretend legacy prose proves a callable signature. Evidence is under the approved
+`.artifacts/node-editor/core-evolution/editor-acceptance/` directory in the main
+checkout, not a claim of installed candidate or real browser fan-in acceptance.
+
+Catalogs use public resilient inspection. Native forms use schema-2 interfaces;
+wire suggestions use only complete declarations. Core composition emits ordinary
+Python and authoring persists source/metadata/opaque layout atomically. Unchanged
+visual saves preserve raw source; unsupported source is not rewritten. Legacy
+pending prototype journals fail closed for recovery with the prior prototype;
+the new adapter does not silently ignore or reinterpret an old transaction.
 See [core contracts](docs/maintainers/core-contracts.md) and
 [core evolution](docs/project/core-evolution.md). The prior core branch's
 headless acceptance does not prove the integrated editor works.

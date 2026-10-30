@@ -1,6 +1,6 @@
 # Unreleased visual editor reference
 
-> **Scope:** source-tree reference for the `prototype/node-editor` branch and its unreleased candidate distributions.
+> **Scope:** source-tree reference for the `feat/editor-core-contracts` integration branch and its unreleased candidate distributions; the earlier prototype remains preserved separately.
 > It documents an unreleased editor feature and does not alter the released user
 > contract. Start with the human-facing [editor guide](../../ui/README.md) and
 > use the [local execution walkthrough](../../examples/editor-local/README.md)
@@ -45,34 +45,38 @@ and worker resolution share the same resolver in `flow_sources.py`.
 
 A sidecar's stem is the bare local flow name. Duplicate stems across roots stop
 resolution with both paths named. An invalid sidecar is diagnostic in the editor
-list, while public project metadata remains fail-fast. The editor's internal
-task-only catalog does not weaken that public metadata contract.
+list, while public project metadata remains fail-fast. The editor uses public `Project.inspect()` to retain healthy catalog entries and
+structured item diagnostics without weakening strict `Project.metadata()`.
 
 New definitions use the first root. Existing updates preserve their directory,
 declared source filename, flow identity/version/export, sidecar and optional layout
 location. The source filename can differ from the local name; an export differing
 from the local name remains source-only, as does unsupported Python. Ordinary flow
 metadata remains required; no second editor-only runtime metadata is introduced.
-Source/sidecar/layout revisions, directory/process locking, atomic writes and
-recovery journals remain in force. Journals are named after the metadata stem,
+Public `weavem.authoring.read_flow`/`write_flow` own source/sidecar/layout
+revisions, directory/process locking, atomic writes and recovery journals. Layout
+is an opaque sibling companion, not core execution data. Authoring journals are
+named after the metadata stem,
 including when the source filename differs. Symlink rejection and stale revision
 checks reduce accidental unsafe writes, but do not sandbox trusted configured paths
-or hostile concurrent filesystem mutations.
+or hostile concurrent filesystem mutations. An interrupted older prototype
+`.weavem-editor-<name>.journal` fails closed: recover it using the previous
+prototype before opening or editing that definition with this integration.
 
 ## Task interface hints
 
-`editor_hints.py` reads and parses eligible task source with Python's AST. It
-does not import a task, evaluate an annotation, or execute code merely to draw a
-form. A source-derived form requires one undecorated top-level exported function
-or async function that is not subsequently rebound. Sources must be regular,
-inside the task directory, and no larger than 1 MiB.
+The core's `weavem.interfaces` owns safe source inspection and schema-2 task
+manifests retain that description for published Python/native tasks. The editor
+only projects the public declaration into form controls; it does not maintain a
+second AST signature parser or reverse-engineer compiled payloads. Source
+inspection imports no task, evaluates no annotation, and executes no code.
 
 | Source detail | Editor hint |
 | --- | --- |
 | `str`, `int`, `float`, `number`, `bool` | String, number, or boolean control |
 | Other or unknown annotation | JSON control, with annotation text when available |
 | JSON-safe literal default | Default value |
-| Non-literal default | Advisory display text only |
+| Non-literal default | Explicit unknown/dynamic-default label; expression is not evaluated |
 | `Literal[...]` with JSON-safe literals | Choice list |
 | `Optional[...]`, `Union[..., None]`, or `T \| None` | Nullable hint |
 | Locally declared `TypedDict` | Nested field hints (depth is bounded) |
@@ -80,11 +84,14 @@ inside the task directory, and no larger than 1 MiB.
 | Return annotation | Advisory output hint and eligible `TypedDict` fields |
 
 The editor intentionally does not expose positional-only arguments, `*args`, or
-`**kwargs` as named form controls. If source is unavailable or ineligible—for
-example, for a compiled/released task—the editor may use the task metadata's
-`inputs` strings. That metadata is descriptive; it does not prove a callable
-signature, a value shape, or compatibility between two tasks. Unknowns remain
-unknown and use JSON rather than a fabricated field form.
+`**kwargs` as named form controls. Schema-1 releases or otherwise incomplete
+interfaces can retain descriptive `inputs` suggestions for widgets, but those
+strings never establish callable argument names or compatibility.
+
+Connection eligibility and unique-argument auto-selection use only complete
+core declarations and named Python parameter kinds. Unknown interfaces leave
+new wires unmapped for an explicit choice. Parameter and output hints remain
+advisory; even a complete declaration does not prove runtime value types.
 
 ## Drafts, graphs, and saved flows
 
@@ -100,7 +107,13 @@ These formats are not interchangeable.
 A draft connection can omit `argument` only as legacy editing state. A runnable
 connection needs exactly one valid named target argument. One target argument
 cannot receive both a literal parameter and a wire, and a target argument cannot
-receive two wires. Graphs are acyclic.
+receive two wires. Graphs are acyclic. Visual IDs/task keys are translated to the public
+`weavem.composition` step IDs/task aliases. Its validator and emitter own
+dependency ordering and executable Python generation. General fan-out/fan-in
+passes actual results between ordinary calls; it does not imply concurrency,
+copy values, or zip/append collections. New source uses `weavem-step` identity
+comments; the parser and limited worker trace also accept legacy `weavem-node`
+comments. Unchanged visual saves preserve the original source bytes.
 
 ### Field-path semantics
 

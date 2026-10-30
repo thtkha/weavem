@@ -1,7 +1,8 @@
 # Weavem visual flow editor
 
 > **Unreleased editor work.** This guide describes the integrated editor on the
-> `prototype/node-editor` branch and its locally built candidate distributions.
+> `feat/editor-core-contracts` integration branch and its locally built candidates.
+> The prior `prototype/node-editor` remains preserved separately.
 > It is not part of the published `0.1.0a2`
 > wheel or the released user documentation.
 
@@ -103,23 +104,26 @@ not rewrite it or promise arbitrary-Python round-tripping. It does not provide
 nested-flow nodes, loops, parallel scheduling, publication, collaboration, or
 a browser execution engine.
 
-A connection supplies one named target argument. Literal parameters and a
+A connection supplies one named target argument. A unique unused name can be
+suggested from a complete core declaration, not guessed from descriptive text. Literal parameters and a
 connection cannot supply the same argument; cycles, missing argument mappings,
 and stale release pins stop a run. Descriptive metadata is not a complete type
 system, so a graph that saves can still fail in Python at runtime.
 
 ### Work with task parameters and results
 
-For eligible authored Python tasks, the editor parses source without importing
-or running it. It can present ordinary parameter names, defaults, docstrings,
+The core safely describes authored Python without importing or running it, and
+schema-2 task manifests preserve that interface for published/native tasks. The
+editor projects these same declarations into ordinary parameter names, defaults, docstrings,
 `Literal` choices, nullable annotations, locally declared `TypedDict` fields,
 and a return annotation. It does not invent UI definitions for task authors.
 
 The following situations remain intentionally general:
 
 - An annotation the inspector cannot safely classify uses a JSON control.
-- A compiled or released task without eligible source uses descriptive metadata
-  when available, otherwise a general JSON fallback.
+- A schema-2 compiled/released task retains its authored interface without the
+  original source. Legacy or incomplete interfaces use advisory metadata or a
+  general JSON fallback; descriptive prose never drives wire auto-selection.
 - Positional-only arguments, `*args`, and `**kwargs` are not exposed as named
   editor controls.
 - Parameter and output hints are advisory. They do not prove the task accepts a

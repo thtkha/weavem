@@ -1,6 +1,7 @@
 import type {
   Catalog,
   CatalogTask,
+  CallableInterface,
   DraftEdge,
   DraftNode,
   EditorDraft,
@@ -85,7 +86,26 @@ function viewport(value: unknown, name: string): Viewport {
   return { ...result, zoom };
 }
 
-function sourceTask(metadataValue: unknown, pathValue: unknown, index: number): CatalogTask {
+function callableInterface(value: unknown, name: string): CallableInterface | undefined {
+  if (value === undefined) return undefined;
+  const descriptor = record(value, name);
+  if (descriptor.schema !== 1 || typeof descriptor.complete !== 'boolean' || !Array.isArray(descriptor.parameters)) {
+    fail(`${name} must be a schema-1 callable declaration`);
+  }
+  const kinds = new Set(['positional_only', 'positional_or_keyword', 'var_positional', 'keyword_only', 'var_keyword']);
+  const names = new Set<string>();
+  const parameters = descriptor.parameters.map((raw, index) => {
+    const parameter = record(raw, `${name}.parameters[${index}]`);
+    const parameterName = string(parameter.name, `${name}.parameters[${index}].name`);
+    const kind = string(parameter.kind, `${name}.parameters[${index}].kind`);
+    if (names.has(parameterName) || !kinds.has(kind)) fail(`${name} contains duplicate or invalid parameters`);
+    names.add(parameterName);
+    return { name: parameterName, kind: kind as CallableInterface['parameters'][number]['kind'] };
+  });
+  return { schema: 1, complete: descriptor.complete, parameters };
+}
+
+function sourceTask(metadataValue: unknown, pathValue: unknown, index: number, interfaceValue?: unknown): CatalogTask {
   const metadata = record(metadataValue, `tasks[${index}].metadata`);
   const path = string(pathValue, `tasks[${index}].path`);
   const taskId = string(metadata.task_id, `tasks[${index}].metadata.task_id`);
@@ -106,6 +126,7 @@ function sourceTask(metadataValue: unknown, pathValue: unknown, index: number): 
     inputs: strings(metadata.inputs, `tasks[${index}].metadata.inputs`, { defaultValue: [] }),
     output: metadata.output === undefined ? 'Any' : string(metadata.output, `tasks[${index}].metadata.output`),
     source: path,
+    interface: callableInterface(interfaceValue, `tasks[${index}].interface`),
   };
 }
 
@@ -134,6 +155,7 @@ function releasedTask(releaseValue: unknown, index: number): CatalogTask {
     output: metadata.output === undefined ? 'Any' : string(metadata.output, `releases[${index}].metadata.output`),
     source: root,
     manifestSha256,
+    interface: callableInterface(metadata.interface, `releases[${index}].metadata.interface`),
   };
 }
 
@@ -164,7 +186,7 @@ export function importMetadata(text: string): Catalog {
 
   const tasks = snapshot.tasks.map((entry, index) => {
     const entryObject = record(entry, `tasks[${index}]`);
-    return sourceTask(entryObject.metadata, entryObject.path, index);
+    return sourceTask(entryObject.metadata, entryObject.path, index, entryObject.interface);
   });
   const releases = snapshot.releases.map(releasedTask);
   const releasesByPin = new Map<string, CatalogTask[]>();
@@ -229,6 +251,7 @@ function validateCatalog(value: unknown, name: string): Catalog {
       output: string(task.output, `${name}.tasks[${index}].output`),
       source: string(task.source, `${name}.tasks[${index}].source`),
       ...(manifestSha256 === undefined ? {} : { manifestSha256 }),
+      ...(task.interface === undefined ? {} : { interface: callableInterface(task.interface, `${name}.tasks[${index}].interface`) }),
     };
   });
   return { name: catalogName, kind, tasks };
@@ -386,14 +409,12 @@ export function eligibleTargetArguments(draft: EditorDraft, target: string, excl
   if (!node) fail('Connections must use nodes in this draft');
   const task = current.catalog.tasks.find((item) => item.key === node.taskKey);
   if (!task) return [];
-  // `inputs` is descriptive metadata. Treat only simple identifiers as named
-  // callable arguments; prose remains unknown rather than being guessed.
-  const namedInputs = task.inputs.flatMap((input) => {
-    // We accept a bare name or a simple `name: annotation` description, but
-    // never attempt to turn general prose into an executable argument name.
-    const match = input.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^,]+)?\s*$/);
-    return match ? [match[1]] : [];
-  });
+  // Only the shared core declaration supplies callable parameter names.
+  // Legacy prose and incomplete interfaces remain unknown, not guessed names.
+  const namedInputs = task.interface?.complete
+    ? task.interface.parameters.filter(parameter => parameter.kind === 'positional_or_keyword' || parameter.kind === 'keyword_only')
+      .map(parameter => parameter.name)
+    : [];
   const supplied = new Set(current.edges.filter((edge) => edge.target === target && edge.id !== excludeEdgeId)
     .map((edge) => edge.argument).filter((argument): argument is string => Boolean(argument)));
   return namedInputs.filter((input) => !supplied.has(input) && !Object.hasOwn(node.parameters, input));

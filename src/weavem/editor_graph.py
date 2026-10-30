@@ -6,7 +6,6 @@ payload is imported or invoked.
 """
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 import keyword
 import math
@@ -15,8 +14,8 @@ from typing import Any, Callable, Mapping
 
 from .bindings import binding_store, manifest_digest, read_bindings
 from .config import resolve_project
-from .contracts import ContractError, Manifest, SourceSpec
-from .editor_hints import metadata_parameter_hint, source_parameter_hint
+from .contracts import ContractError
+from .editor_hints import interface_parameter_hint, metadata_parameter_hint
 from .project import Project
 from .runtime import validate_artifact
 
@@ -62,7 +61,7 @@ def _project_config(project: Project | str | Path):
     if isinstance(project, Project):
         # Project intentionally exposes metadata, rather than its selection
         # internals. Resolve the freshly reported root to get current bindings.
-        return resolve_project(project._metadata(include_flows=False)["project"]["root"])
+        return resolve_project(project.inspect()["project"]["root"])
     return resolve_project(project)
 
 
@@ -107,45 +106,58 @@ def editor_catalog(project: Project | str | Path) -> dict[str, Any]:
     intentionally absent until a project author binds them in ``weavem.toml``.
     """
     active = project if isinstance(project, Project) else Project.open(project)
-    metadata = active._metadata(include_flows=False)
-    config = _project_config(active)
+    report = active.inspect()
+    tasks = [item for item in report['tasks'] if item['valid']]
+    releases = [item for item in report['releases'] if item['valid']]
+    metadata = {
+        'schema': 1, 'project': report['project'],
+        'tasks': [{'path': item['path'], 'metadata': item['metadata'], 'interface': item['interface']} for item in tasks],
+        'flows': [{'path': item['path'], 'metadata': item['metadata']} for item in report['flows'] if item['valid']],
+        'bindings': [{key: value for key, value in item.items() if key != 'valid'}
+                     for item in report['bindings'] if item['valid']],
+        'releases': [{key: value for key, value in item.items() if key not in {'valid', 'interface'}} for item in releases],
+    }
     bindings: dict[str, str] = {}
     hints: dict[str, Any] = {}
-    # Metadata is the existing, read-only project inspection surface.  Editor
-    # hints are deliberately derived here rather than added to Project.metadata.
-    for entry in metadata["tasks"]:
-        task_toml = Path(entry["path"])
-        try:
-            spec = SourceSpec.from_toml(task_toml)
-            key = _task_key_for_local(task_toml)
-            hint = source_parameter_hint(task_toml, spec, spec.inputs) or metadata_parameter_hint(spec.inputs)
-            if hint is not None:
-                hints[key] = hint
-        except (ContractError, OSError, ValueError):
-            # Catalog availability must not depend on optional editor advice.
+    interfaces: dict[str, Any] = {}
+    local = {item['path']: item for item in tasks}
+    for item in tasks:
+        key = _task_key_for_local(Path(item['path']))
+        interfaces[key] = item['interface']
+        hint = interface_parameter_hint(item['interface'])
+        if hint is None:
+            hint = metadata_parameter_hint(tuple(item['metadata']['inputs']))
+        elif hint['origin'] == 'source':
+            # Missing annotations may retain explicitly advisory legacy widgets.
+            legacy = metadata_parameter_hint(tuple(item['metadata']['inputs']))
+            by_name = {value['name']: value for value in (legacy or {}).get('parameters', [])}
+            for parameter in hint['parameters']:
+                if 'annotation' not in parameter and parameter['name'] in by_name:
+                    parameter.update({name: value for name, value in by_name[parameter['name']].items()
+                                      if name in {'kind', 'annotation'}})
+        if hint is not None:
+            hints[key] = hint
+    release_by_identity = {(item['metadata']['task_id'], item['metadata']['version'], item['manifest_sha256']): item for item in releases}
+    for binding in report['bindings']:
+        if not binding['valid']:
             continue
-    for alias, binding in read_bindings(config).items():
-        if binding.path is not None:
-            bindings[_task_key_for_local(binding.path / "task.toml")] = alias
+        if binding['path'] is not None:
+            path = str((Path(binding['path']) / 'task.toml').resolve())
+            if path in local:
+                bindings[_task_key_for_local(Path(path))] = binding['alias']
             continue
-        assert binding.release is not None and binding.manifest_sha256 is not None
-        task_id, version = binding.release.split("==", 1)
-        ref = binding_store(config, binding).resolve(task_id, version)
-        # The key includes the current resolved location and canonical pin, so a
-        # browser cannot swap a released artifact after importing metadata.
-        digest = manifest_digest(ref.manifest_path)
-        key = _task_key_for_release(ref.root, digest)
-        bindings[key] = alias
-        # Released/native tasks are never reverse engineered.  Their existing
-        # descriptive metadata can still provide conservative JSON fields.
-        try:
-            published = Manifest.from_json_bytes(ref.manifest_path.read_bytes())
-            hint = metadata_parameter_hint(published.inputs)
-            if hint is not None:
-                hints[key] = hint
-        except (ContractError, OSError, ValueError):
-            pass
-    return {"metadata": metadata, "bindings": bindings, "parameterHints": hints}
+        task_id, version = binding['release'].split('==', 1)
+        item = release_by_identity.get((task_id, version, binding['manifest_sha256']))
+        if item is None:
+            continue
+        key = _task_key_for_release(Path(item['root']), item['manifest_sha256'])
+        bindings[key] = binding['alias']
+        interfaces[key] = item['interface']
+        hint = interface_parameter_hint(item['interface'])
+        if hint is not None:
+            hints[key] = hint
+    return {'metadata': metadata, 'bindings': bindings, 'parameterHints': hints,
+            'interfaces': interfaces, 'diagnostics': report['diagnostics'], 'complete': report['complete']}
 
 
 def _mapping(value: Any, field: str) -> dict[str, Any]:
@@ -197,8 +209,6 @@ def validate_graph(spec: Any, project: Project | str | Path) -> GraphPlan:
     edges: list[GraphEdge] = []
     edge_ids: set[str] = set()
     incoming: dict[str, set[str]] = {node.id: set() for node in nodes}
-    outgoing: dict[str, list[str]] = {node.id: [] for node in nodes}
-    indegree: dict[str, int] = {node.id: 0 for node in nodes}
     for index, raw in enumerate(raw_edges):
         item = _mapping(raw, f"edges[{index}]")
         edge_id, source, target = item.get("id"), item.get("source"), item.get("target")
@@ -224,22 +234,19 @@ def validate_graph(spec: Any, project: Project | str | Path) -> GraphPlan:
             raise _error(f"edge argument {argument!r} conflicts with literal parameters on node {target}")
         edge_ids.add(edge_id)
         incoming[target].add(argument)
-        outgoing[source].append(target)
-        indegree[target] += 1
         edges.append(GraphEdge(edge_id, source, target, argument, source_path))
 
-    # Stable Kahn sort keeps execution deterministic when multiple nodes are ready.
-    ready = deque(node.id for node in nodes if indegree[node.id] == 0)
-    order: list[str] = []
-    while ready:
-        current = ready.popleft()
-        order.append(current)
-        for target in outgoing[current]:
-            indegree[target] -= 1
-            if indegree[target] == 0:
-                ready.append(target)
-    if len(order) != len(nodes):
-        raise _error("contains a cycle")
+    # Core composition owns dependencies, call ordering and known argument rules.
+    provisional = GraphPlan(name.strip(), tuple(nodes), tuple(edges), (), dict(aliases))
+    from .composition import CompositionError, validate_composition
+    try:
+        composition = graph_composition(provisional)
+        interfaces = {alias: catalog['interfaces'][key] for key, alias in aliases.items() if key in catalog['interfaces']}
+        core_plan = validate_composition(composition, aliases=aliases.values())
+        validate_composition(core_plan, aliases=aliases.values(), interfaces=interfaces)
+    except CompositionError as exc:
+        raise _error(str(exc)) from exc
+    order = core_plan.order
 
     # Validate all released artifact pins before code import/invocation. Local
     # bindings intentionally only validate their metadata/path at this stage.
@@ -260,6 +267,25 @@ def validate_graph(spec: Any, project: Project | str | Path) -> GraphPlan:
         validate_artifact(ref, requested_task_id=task_id, requested_version=version)
 
     return GraphPlan(name.strip(), tuple(nodes), tuple(edges), tuple(order), dict(aliases))
+
+
+def graph_composition(plan: GraphPlan, *, name: str | None = None) -> dict[str, Any]:
+    """Project visual IDs/keys onto the public, coordinate-free call contract."""
+    selected_name = plan.name if name is None else name
+    # Historical draft display labels are not executable flow names. Saved
+    # authoring validates its filename/export before calling the core emitter.
+    if not selected_name.isidentifier() or keyword.iskeyword(selected_name):
+        selected_name = 'weavem_editor'
+    arguments = {node.id: {key: {'kind': 'literal', 'value': value}
+                           for key, value in node.parameters.items()} for node in plan.nodes}
+    outgoing = set()
+    for edge in plan.edges:
+        arguments[edge.target][edge.argument] = {'kind': 'result', 'step': edge.source, 'path': list(edge.source_path)}
+        outgoing.add(edge.source)
+    return {'schema': 1, 'name': selected_name,
+            'steps': [{'id': node.id, 'task': plan.aliases[node.task_key], 'arguments': arguments[node.id]} for node in plan.nodes],
+            'outputs': {identity: {'kind': 'result', 'step': identity}
+                        for identity in (plan.order or tuple(node.id for node in plan.nodes)) if identity not in outgoing}}
 
 
 def _preview(value: Any) -> str:

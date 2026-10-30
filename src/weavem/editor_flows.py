@@ -7,40 +7,34 @@ subset; this module never imports authored flow code to inspect it.
 from __future__ import annotations
 
 import ast
-import base64
-import fcntl
-from contextlib import contextmanager
 import hashlib
 import json
 import keyword
-import os
 from pathlib import Path
 import re
-import tempfile
-from threading import RLock
 import tomllib
 from typing import Any
 
 from .config import resolve_project
-from .editor_graph import EditorGraphError, editor_catalog, validate_graph
+from .editor_graph import EditorGraphError, editor_catalog, graph_composition, validate_graph
 from .flow_contracts import FlowSpec
 from .contracts import _validate_identity
+from .authoring import AuthoringError, FlowConflictError as CoreFlowConflictError, read_flow, write_flow
+from .composition import emit_flow
 
 _MAX_SOURCE = 1_000_000
 _MAX_LAYOUT = 1_000_000
-_MAX_JOURNAL = 5_000_000
-_write_lock = RLock()
 
-_NODE_COMMENT = re.compile(r"^\s*#\s*weavem-node:\s*(.+?)\s*$")
+_NODE_COMMENT = re.compile(r"^\s*#\s*weavem-(?:node|step):\s*(.+?)\s*$")
 _EDGE_COMMENT = re.compile(r"^\s*#\s*weavem-edges:\s*(.+?)\s*$")
 
 
-class FlowPersistenceError(ValueError):
+class FlowPersistenceError(AuthoringError):
     """A flow cannot be safely inspected or saved by the editor."""
 
 
-class FlowConflictError(FlowPersistenceError):
-    """The on-disk flow changed since the editor loaded it."""
+class FlowConflictError(CoreFlowConflictError, FlowPersistenceError):
+    """Preserve the editor exception boundary while using core conflict safety."""
 
 
 def _name(name: Any) -> str:
@@ -54,63 +48,12 @@ def _name(name: Any) -> str:
     return name
 
 
-def _paths(project: str | Path | None, name: str) -> tuple[Any, Path, Path, Path]:
-    config = resolve_project(project)
-    from .flow_sources import flow_metadata_path
-    metadata = flow_metadata_path(config, name)
-    source = metadata.parent / f"{name}.py"
-    if metadata.is_file() and not metadata.is_symlink():
-        source = metadata.parent / _sidecar(_read(metadata, _MAX_SOURCE)).source
-    return config, source, metadata, metadata.parent / f"{name}.layout.json"
-
-
-def _regular(path: Path, *, required: bool = False) -> bool:
-    if path.is_symlink():
-        raise FlowPersistenceError(f"symlinked editor flow path is not allowed: {path.name}")
-    if not path.exists():
-        if required:
-            raise FlowPersistenceError(f"missing flow file: {path.name}")
-        return False
-    if not path.is_file():
-        raise FlowPersistenceError(f"flow path must be a regular file: {path.name}")
-    return True
-
-
-def _read(path: Path, maximum: int) -> bytes:
-    _regular(path, required=True)
-    if path.stat().st_size > maximum:
-        raise FlowPersistenceError(f"flow file is too large: {path.name}")
-    raw = path.read_bytes()
-    if len(raw) > maximum:
-        raise FlowPersistenceError(f"flow file is too large: {path.name}")
-    return raw
-
-
-def _revision(source: bytes, metadata: bytes, layout: bytes | None) -> str:
-    digest = hashlib.sha256()
-    for value in (source, metadata, layout):
-        digest.update(b"missing" if value is None else b"present")
-        if value is not None:
-            digest.update(len(value).to_bytes(8, "big"))
-            digest.update(value)
-    return digest.hexdigest()
-
-
 def _sidecar(metadata: bytes) -> FlowSpec:
     try:
         data = tomllib.loads(metadata.decode("utf-8"))
         return FlowSpec.from_mapping(data.get("flow", data))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError, ValueError) as exc:
         raise FlowPersistenceError(f"invalid flow metadata: {exc}") from exc
-
-
-def _layout(path: Path) -> Any:
-    if not _regular(path):
-        return None
-    try:
-        return json.loads(_read(path, _MAX_LAYOUT))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise FlowPersistenceError(f"invalid flow layout: {exc}") from exc
 
 
 def _comments(raw: bytes) -> tuple[dict[int, str], dict[int, dict[str, str]]]:
@@ -290,42 +233,24 @@ def resolve_project_root(catalog: dict[str, Any]) -> str:
     return catalog["metadata"]["project"]["root"]
 
 
-def _generated_source(name: str, graph: dict[str, Any], aliases: dict[str, str], order: tuple[str, ...]) -> bytes:
-    nodes_by_id = {node["id"]: node for node in graph["nodes"]}
-    incoming: dict[str, list[dict[str, Any]]] = {node_id: [] for node_id in nodes_by_id}
-    outgoing: dict[str, int] = {node_id: 0 for node_id in nodes_by_id}
-    for edge in graph["edges"]:
-        incoming[edge["target"]].append(edge); outgoing[edge["source"]] += 1
-    variables = {node_id: f"_weavem_node_{index + 1}" for index, node_id in enumerate(order)}
-    task_aliases: list[str] = []
-    for node in graph["nodes"]:
-        alias = aliases[node["taskKey"]]
-        if alias not in task_aliases: task_aliases.append(alias)
-    binding_vars = {alias: f"_weavem_task_{index + 1}" for index, alias in enumerate(task_aliases)}
-    lines = [f'"""{name} flow authored with Weavem."""', "from weavem import flow, task", ""]
-    for alias in task_aliases:
-        lines.append(f'{binding_vars[alias]} = task({alias!r})')
-    lines.extend(["", "", "@flow", f"def {name}():"])
-    for node_id in order:
-        node = nodes_by_id[node_id]
-        arguments = dict(node.get("parameters", {}))
-        for edge in incoming[node_id]: arguments[edge["argument"]] = ("__result__", edge["source"], edge.get("sourcePath", []))
-        rendered = []
-        for argument, value in arguments.items():
-            if isinstance(value, tuple):
-                expression = variables[value[1]] + "".join(f"[{part!r}]" for part in value[2])
-                rendered.append(f"{argument}={expression}")
-            else:
-                rendered.append(f"{argument}={value!r}")
-        source_edges = {edge["argument"]: edge["id"] for edge in incoming[node_id]}
-        if source_edges:
-            lines.append(f"    # weavem-edges: {json.dumps(source_edges, sort_keys=True, ensure_ascii=False)}")
-        lines.append(f"    # weavem-node: {json.dumps(node_id, ensure_ascii=False)}")
-        lines.append(f"    {variables[node_id]} = {binding_vars[aliases[node['taskKey']]]}({', '.join(rendered)})")
-    terminals = [node_id for node_id in order if outgoing[node_id] == 0]
-    rendered_return = ", ".join(f"{node_id!r}: {variables[node_id]}" for node_id in terminals)
-    lines.extend([f"    return {{{rendered_return}}}", ""])
-    return "\n".join(lines).encode("utf-8")
+def _generated_source(name: str, graph: dict[str, Any], plan) -> str:
+    # The core emits all executable statements; only edge identity comments are
+    # presentation metadata added here for lossless visual round-trip.
+    composition = graph_composition(plan, name=name)
+    text = emit_flow(composition, export=name, aliases=plan.aliases.values())
+    incoming: dict[str, dict[str, str]] = {}
+    for edge in graph['edges']:
+        incoming.setdefault(edge['target'], {})[edge['argument']] = edge['id']
+    lines = []
+    for line in text.splitlines():
+        match = _NODE_COMMENT.match(line)
+        if match is not None:
+            node_id = json.loads(match.group(1))
+            if node_id in incoming:
+                lines.append('    # weavem-edges: ' + json.dumps(incoming[node_id], sort_keys=True, ensure_ascii=True))
+        lines.append(line)
+    return '\n'.join(lines) + '\n'
+
 
 def _metadata(name: str, task_aliases: list[str], old: bytes | None) -> bytes:
     if old is not None:
@@ -343,255 +268,108 @@ def _metadata(name: str, task_aliases: list[str], old: bytes | None) -> bytes:
     return text.encode()
 
 
-@contextmanager
-def _process_lock(root: Path):
-    # The supported platform is Linux. Lock the directory inode itself so
-    # inspection does not create a persistent lock file in the user's project.
-    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+def _read_document(name: str, project):
+    config = resolve_project(project)
+    from .flow_sources import flow_metadata_path
+    metadata_path = flow_metadata_path(config, name)
+    legacy = metadata_path.parent / f'.weavem-editor-{name}.journal'
+    if legacy.exists() or legacy.is_symlink():
+        # An interrupted unreleased prototype transaction must not be ignored
+        # or guessed at after changing persistence formats.
+        raise FlowPersistenceError('legacy editor recovery journal found; recover using the previous prototype before editing')
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(descriptor)
+        return read_flow(name, config.root, companion_names=(f'{name}.layout.json',))
+    except CoreFlowConflictError as exc:
+        raise FlowConflictError(str(exc)) from exc
+    except AuthoringError as exc:
+        raise FlowPersistenceError(str(exc)) from exc
 
-
-def _fsync_directory(root: Path) -> None:
-    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def _identity(value: bytes | None) -> str | None:
-    return None if value is None else hashlib.sha256(value).hexdigest()
-
-
-def _snapshot(paths: list[Path]) -> list[bytes | None]:
-    return [_read(path, _MAX_LAYOUT if path.name.endswith('.layout.json') else _MAX_SOURCE)
-            if _regular(path) else None for path in paths]
-
-
-def _stage(path: Path, content: bytes) -> Path:
-    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temporary = Path(name)
-    try:
-        with os.fdopen(descriptor, "wb") as output:
-            output.write(content)
-            output.flush()
-            os.fsync(output.fileno())
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-    return temporary
-
-
-def _recover_journal(journal: Path, paths: list[Path]) -> None:
-    if not _regular(journal):
-        return
-    try:
-        data = json.loads(_read(journal, _MAX_JOURNAL))
-        if (not isinstance(data, dict) or data.get("names") != [path.name for path in paths]
-                or not isinstance(data.get("old"), list) or not isinstance(data.get("new"), list)
-                or len(data["old"]) != len(paths) or len(data["new"]) != len(paths)):
-            raise ValueError("unexpected transaction shape")
-        old = [None if value is None else base64.b64decode(value, validate=True) for value in data["old"]]
-        new = data["new"]
-        if any(value is not None and (not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)) for value in new):
-            raise ValueError("invalid transaction identity")
-        if any(value is not None and len(value) > _MAX_SOURCE for value in old):
-            raise ValueError("oversized transaction preimage")
-    except (ValueError, TypeError, json.JSONDecodeError) as exc:
-        raise FlowPersistenceError("invalid editor recovery journal; original files preserved") from exc
-    current = _snapshot(paths)
-    identities = [_identity(value) for value in current]
-    if current != old and identities != new:
-        if any(value != before and identity != after
-               for value, before, identity, after in zip(current, old, identities, new)):
-            raise FlowConflictError("foreign flow changes conflict with pending editor recovery; files preserved")
-        # A partial commit contains only known before/after versions. Revert
-        # those files, never a later independent edit. The journal survives any
-        # interrupted recovery so this operation is repeatable.
-        for path, value in zip(paths, old):
-            if value is None:
-                path.unlink(missing_ok=True)
-            else:
-                temporary = _stage(path, value)
-                try:
-                    os.replace(temporary, path)
-                finally:
-                    temporary.unlink(missing_ok=True)
-        _fsync_directory(journal.parent)
-    journal.unlink()
-    _fsync_directory(journal.parent)
-
-
-def _atomic_write(files: list[tuple[Path, bytes | None]], expected: list[bytes | None]) -> None:
-    """Commit under the directory lock; retain a recoverable journal on failure.
-
-    Cooperating Weavem writers are serialized. External editors do not honor
-    that lock, so compare bytes again immediately before replacing files rather
-    than promising a filesystem-wide compare-and-swap transaction.
-    """
-    paths = [path for path, _ in files]
-    journal = paths[0].parent / f".weavem-editor-{paths[1].stem}.journal"
-    staged: list[tuple[Path, Path | None]] = []
-    journal_temporary = None
-    journal_written = False
-    try:
-        for path, content in files:
-            if content is not None and len(content) > _MAX_SOURCE:
-                raise FlowPersistenceError(f"flow file is too large: {path.name}")
-            staged.append((path, _stage(path, content) if content is not None else None))
-        if _snapshot(paths) != expected:
-            raise FlowConflictError("flow changed while preparing save")
-        record = {"names": [path.name for path in paths],
-                  "old": [None if value is None else base64.b64encode(value).decode("ascii") for value in expected],
-                  "new": [_identity(content) for _, content in files]}
-        journal_temporary = _stage(journal, json.dumps(record, separators=(",", ":")).encode("utf-8"))
-        os.replace(journal_temporary, journal)
-        journal_written = True
-        _fsync_directory(journal.parent)
-        if _snapshot(paths) != expected:
-            # No destination has been touched. Drop only our journal, retaining
-            # the external edit rather than attempting rollback over it.
-            journal.unlink()
-            journal_written = False
-            _fsync_directory(journal.parent)
-            raise FlowConflictError("flow changed immediately before saving")
-        for path, temporary in staged:
-            if temporary is None:
-                path.unlink(missing_ok=True)
-            else:
-                os.replace(temporary, path)
-        _fsync_directory(journal.parent)
-        journal.unlink()
-        journal_written = False
-        _fsync_directory(journal.parent)
-    except BaseException:
-        if journal_written:
-            try:
-                _recover_journal(journal, paths)
-            except (OSError, ValueError) as recovery_error:
-                raise FlowPersistenceError(
-                    f"save interrupted; recovery journal retained at {journal.name}: {recovery_error}"
-                ) from recovery_error
-        raise
-    finally:
-        for _, temporary in staged:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-        if journal_temporary is not None:
-            journal_temporary.unlink(missing_ok=True)
 
 def list_flows(project: str | Path | None = None) -> list[dict[str, Any]]:
     config = resolve_project(project)
-    from .flow_sources import flow_definitions
     catalog = editor_catalog(config.root)
     result = []
-    for metadata in flow_definitions(config).values():
-        name = metadata.stem
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    # Inspection is deliberately resilient: one malformed definition must not
+    # prevent the user opening a healthy one or seeing a useful failure reason.
+    from .project import Project
+    report = Project.open(config.root).inspect()
+    for item in report['flows']:
+        by_name.setdefault(Path(item['path']).stem, []).append(item)
+    for name, definitions in sorted(by_name.items()):
+        if len(definitions) != 1:
+            result.append({'name': name, 'revision': None, 'editable': False,
+                           'reason': f'ambiguous local flow {name}'})
+            continue
         try:
             item = open_flow(name, config.root, _catalog=catalog)
-            result.append({key: item[key] for key in ("name", "revision", "editable", "reason")})
-        except FlowPersistenceError as exc:
-            result.append({"name": name, "revision": None, "editable": False, "reason": str(exc)})
+            result.append({key: item[key] for key in ('name', 'revision', 'editable', 'reason')})
+        except (FlowPersistenceError, FlowConflictError, OSError) as exc:
+            result.append({'name': name, 'revision': None, 'editable': False, 'reason': str(exc)})
     return result
 
 
 def open_flow(name: str, project: str | Path | None = None, *, _catalog: dict[str, Any] | None = None) -> dict[str, Any]:
     name = _name(name)
-    config, source_path, metadata_path, layout_path = _paths(project, name)
-    if not source_path.parent.exists():
-        raise FlowPersistenceError(f"missing flow: {name}")
-    with _write_lock, _process_lock(source_path.parent):
-        _recover_journal(source_path.parent / f".weavem-editor-{name}.journal",
-                         [source_path, metadata_path, layout_path])
-        return _open_flow_locked(name, config.root, _catalog=_catalog)
-
-
-def _open_flow_locked(name: str, project, *, _catalog=None) -> dict[str, Any]:
-    config, source_path, metadata_path, layout_path = _paths(project, name)
-    metadata = _read(metadata_path, _MAX_SOURCE)
-    spec = _sidecar(metadata)
-    source_path = source_path.parent / spec.source
-    source = _read(source_path, _MAX_SOURCE)
-    layout_raw = _read(layout_path, _MAX_LAYOUT) if _regular(layout_path) else None
+    document = _read_document(name, project)
+    layout_raw = document.companions[f'{name}.layout.json']
     layout_error = None
     try:
         layout = json.loads(layout_raw) if layout_raw is not None else None
     except (UnicodeDecodeError, json.JSONDecodeError):
-        layout, layout_error = None, "Invalid optional flow layout; using automatic positions"
-    revision = _revision(source, metadata, layout_raw)
-    common = {"name": name, "revision": revision,
-              "sourceSha256": hashlib.sha256(source).hexdigest(),
-              "metadataSha256": hashlib.sha256(metadata).hexdigest(),
-              "layout": layout, "layoutError": layout_error,
-              "source": source.decode("utf-8", errors="replace"),
-              "metadata": metadata.decode("utf-8", errors="replace")}
+        layout, layout_error = None, 'Invalid optional flow layout; using automatic positions'
+    source, metadata = document.source.encode('utf-8'), document.metadata.encode('utf-8')
+    common = {'name': name, 'revision': document.revision,
+              'sourceSha256': hashlib.sha256(source).hexdigest(),
+              'metadataSha256': hashlib.sha256(metadata).hexdigest(),
+              'layout': layout, 'layoutError': layout_error,
+              'source': document.source, 'metadata': document.metadata}
     try:
-        if spec.export != name:
-            raise FlowPersistenceError("source/export differs from the flow filename; visual rewriting is unavailable")
-        graph = _parse_source(source, spec, _catalog or editor_catalog(config.root))
-        graph["name"] = name
-        return {**common, "editable": True, "reason": None, "graph": graph}
+        if document.spec.export != name:
+            raise FlowPersistenceError('source/export differs from the flow filename; visual rewriting is unavailable')
+        graph = _parse_source(source, document.spec, _catalog or editor_catalog(project))
+        graph['name'] = name
+        return {**common, 'editable': True, 'reason': None, 'graph': graph}
     except FlowPersistenceError as exc:
-        return {**common, "editable": False, "reason": str(exc), "graph": None}
+        return {**common, 'editable': False, 'reason': str(exc), 'graph': None}
 
 
 def save_flow(name: str, graph: Any, layout: Any, expected_revision: str | None,
               project: str | Path | None = None) -> dict[str, Any]:
-    with _write_lock:
-        return _save_flow_locked(name, graph, layout, expected_revision, project)
-
-
-def _save_flow_locked(name: str, graph: Any, layout: Any, expected_revision: str | None,
-                      project: str | Path | None = None) -> dict[str, Any]:
-    name = _name(name); config, source_path, metadata_path, layout_path = _paths(project, name)
-    # A newly authored flow is the only write path that may create flows/.
-    source_path.parent.mkdir(parents=True, exist_ok=True)
-    with _process_lock(source_path.parent):
-        _recover_journal(source_path.parent / f".weavem-editor-{name}.journal", [source_path, metadata_path, layout_path])
-        return _save_flow_under_process_lock(name, graph, layout, expected_revision, config, source_path, metadata_path, layout_path)
-
-
-def _save_flow_under_process_lock(name, graph, layout, expected_revision, config, source_path, metadata_path, layout_path):
-    source_exists, metadata_exists = _regular(source_path), _regular(metadata_path)
-    if source_exists != metadata_exists:
-        raise FlowPersistenceError("flow source and metadata must either both exist or both be new")
-    old_source = _read(source_path, _MAX_SOURCE) if source_exists else None
-    old_metadata = _read(metadata_path, _MAX_SOURCE) if metadata_exists else None
-    old_layout = _read(layout_path, _MAX_LAYOUT) if _regular(layout_path) else None
-    current = _revision(old_source, old_metadata, old_layout) if old_source is not None else None
-    if expected_revision != current:
-        if current is None and expected_revision is not None:
-            raise FlowConflictError("new flow must be saved with no expected revision")
-        raise FlowConflictError("flow changed on disk; reload before saving")
+    name = _name(name)
+    config = resolve_project(project)
+    from .flow_sources import flow_metadata_path
+    metadata_path = flow_metadata_path(config, name)
+    exists = metadata_path.exists() or metadata_path.is_symlink()
+    current = open_flow(name, config.root) if exists else None
+    if expected_revision != (current['revision'] if current is not None else None):
+        raise FlowConflictError('flow changed on disk; reload before saving')
+    if current is not None and not current['editable']:
+        raise FlowPersistenceError('refusing to overwrite unsupported handwritten Python')
     plan = validate_graph(graph, config.root)
     if plan.name != name:
-        raise FlowPersistenceError("graph name must match flow name")
-    aliases = {key: alias for key, alias in plan.aliases.items()}
-    original_order = tuple(node["id"] for node in graph["nodes"])
-    positions = {node_id: index for index, node_id in enumerate(original_order)}
-    # Preserve the authored statement order whenever it is already valid. A
-    # fresh topological sort can move independent calls across dependent calls,
-    # changing side effects when visually reopening handwritten source.
-    order = (original_order if all(positions[edge["source"]] < positions[edge["target"]]
-                                   for edge in graph["edges"]) else plan.order)
-    generated = _generated_source(_sidecar(old_metadata).export if old_metadata is not None else name, graph, aliases, order)
-    generated_metadata = _metadata(name, [aliases[node["taskKey"]] for node in graph["nodes"]], old_metadata)
-    _sidecar(generated_metadata)  # Refuse invalid definitions before committing any file.
-    if layout is not None:
-        try: layout_raw = json.dumps(layout, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-        except (TypeError, ValueError) as exc: raise FlowPersistenceError("layout must be JSON-compatible") from exc
-        if len(layout_raw) > _MAX_LAYOUT: raise FlowPersistenceError("flow layout is too large")
+        raise FlowPersistenceError('graph name must match flow name')
+    unchanged = current is not None and graph == current['graph']
+    if unchanged:
+        source, metadata = current['source'], current['metadata']
     else:
+        source = _generated_source(name, graph, plan)
+        old_metadata = current['metadata'].encode('utf-8') if current is not None else None
+        metadata = _metadata(name, [plan.aliases[node.task_key] for node in plan.nodes], old_metadata).decode('utf-8')
+    if layout is None:
         layout_raw = None
-    # Existing non-editor code must never be overwritten just because it happens
-    # to have valid metadata.
-    if old_source is not None:
-        current_view = _open_flow_locked(name, config.root)
-        if not current_view["editable"]:
-            raise FlowPersistenceError("refusing to overwrite unsupported handwritten Python")
-    _atomic_write([(source_path, generated), (metadata_path, generated_metadata), (layout_path, layout_raw)], [old_source, old_metadata, old_layout])
-    return _open_flow_locked(name, config.root)
+    else:
+        try:
+            layout_raw = json.dumps(layout, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise FlowPersistenceError('layout must be JSON-compatible') from exc
+        if len(layout_raw) > _MAX_LAYOUT:
+            raise FlowPersistenceError('flow layout is too large')
+    try:
+        write_flow(name, source, metadata, expected_revision, config.root,
+                   companions={f'{name}.layout.json': layout_raw})
+    except CoreFlowConflictError as exc:
+        raise FlowConflictError(str(exc)) from exc
+    except AuthoringError as exc:
+        raise FlowPersistenceError(str(exc)) from exc
+    return open_flow(name, config.root)

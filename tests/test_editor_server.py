@@ -112,7 +112,7 @@ class EditorServerTests(unittest.TestCase):
         self.assertTrue(hint["parameters"][0]["required"])
         self.assertEqual(2, hint["parameters"][1]["defaultValue"])
         self.assertFalse(hint["parameters"][2]["defaultValue"])
-        self.assertEqual("object()", hint["parameters"][3]["defaultDisplay"])
+        self.assertEqual("<dynamic default>", hint["parameters"][3]["defaultDisplay"])
 
     def test_unresolvable_signature_does_not_break_catalog(self):
         source = self.server.project.root / "tasks" / "echo" / "implementation.py"

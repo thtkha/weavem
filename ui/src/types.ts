@@ -4,6 +4,13 @@ export type JsonObject = { [key: string]: JsonValue };
 export type Point = { x: number; y: number };
 export type Viewport = Point & { zoom: number };
 
+/** Core declaration projection used for connection suggestions, never type proof. */
+export interface CallableInterface {
+  schema: 1;
+  complete: boolean;
+  parameters: Array<{ name: string; kind: 'positional_only' | 'positional_or_keyword' | 'var_positional' | 'keyword_only' | 'var_keyword' }>;
+}
+
 export interface CatalogTask {
   key: string;
   taskId: string;
@@ -15,6 +22,7 @@ export interface CatalogTask {
   output: string;
   source: string;
   manifestSha256?: string;
+  interface?: CallableInterface;
 }
 
 export interface Catalog {

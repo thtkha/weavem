@@ -29,17 +29,16 @@ class FlowDiscoveryTests(unittest.TestCase):
             opened=open_flow('existing',root)
             import os
             from unittest.mock import patch
-            with patch('weavem.editor_flows.os.replace', wraps=os.replace) as replace:
+            with patch('weavem.authoring.os.replace', wraps=os.replace) as replace:
                 save_flow('existing',opened['graph'],opened['layout'],opened['revision'],root)
-            self.assertIn(root/'extra/.weavem-editor-existing.journal',[Path(c.args[1]) for c in replace.call_args_list])
+            self.assertEqual([], replace.call_args_list)  # unchanged source/layout saves do not rewrite files
             self.assertTrue((root/'extra/implementation.py').exists())
             self.assertFalse((root/'pipelines/existing.py').exists())
     def test_collision_is_explicit(self):
         with workspace() as raw:
             root=Path(raw);self.fixture(root)
             (root/'pipelines/existing.toml').write_text((root/'extra/existing.toml').read_text())
-            with self.assertRaisesRegex(ValueError,'ambiguous.*existing'):
-                list_flows(root)
+            self.assertIn('ambiguous local flow existing', list_flows(root)[0]['reason'])
     def test_invalid_config(self):
         with workspace() as raw:
             root=Path(raw)

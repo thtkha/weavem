@@ -45,7 +45,7 @@ class EditorFlowsTests(unittest.TestCase):
             graph["nodes"].reverse()  # input order is intentionally not execution order
             saved = save_flow("demo", graph, None, None, root)
             text = saved["source"]
-            self.assertLess(text.index("_weavem_node_1 ="), text.index("_weavem_node_2 ="))
+            self.assertLess(text.index("_weavem_step_1 ="), text.index("_weavem_step_2 ="))
             self.assertIn("_weavem_task_1 = task(", text)
 
     def test_valid_authored_order_and_terminal_result_order_survive_save(self):
@@ -96,7 +96,7 @@ class EditorFlowsTests(unittest.TestCase):
                 elif replacement.startswith("@"):
                     mutated = original.replace("@flow", replacement)
                 else:
-                    mutated = original.replace("    # weavem-node", replacement + "    # weavem-node", 1)
+                    mutated = original.replace("    # weavem-step", replacement + "    # weavem-step", 1)
                 path.write_text(mutated)
                 self.assertFalse(open_flow("demo", root)["editable"])
                 path.write_text(original)
@@ -169,7 +169,7 @@ class EditorFlowsTests(unittest.TestCase):
                     raise OSError("injected replacement failure")
                 return original(source, target)
             changed = self.graph(root); changed["nodes"][0]["parameters"] = {"value": 2}
-            with patch("weavem.editor_flows.os.replace", side_effect=fail_second):
+            with patch("weavem.authoring.os.replace", side_effect=fail_second):
                 with self.assertRaises(OSError): save_flow("demo", changed, {"new": True}, saved["revision"], root)
             after = [(root / "flows" / filename).read_bytes() for filename in ("demo.py", "demo.toml", "demo.layout.json")]
             self.assertEqual(before, after)
@@ -185,8 +185,8 @@ class EditorFlowsTests(unittest.TestCase):
 
     def _journal(self, root, old, new):
         paths = [root / "flows" / name for name in ("demo.py", "demo.toml", "demo.layout.json")]
-        journal = root / "flows" / ".weavem-editor-demo.journal"
-        journal.write_text(json.dumps({"names": [p.name for p in paths],
+        journal = root / "flows" / ".weavem-authoring-demo.journal"
+        journal.write_text(json.dumps({"schema": 1, "names": [p.name for p in paths],
                                       "old": [None if b is None else base64.b64encode(b).decode() for b in old],
                                       "new": [None if b is None else hashlib.sha256(b).hexdigest() for b in new]}))
         return paths, journal
@@ -237,21 +237,21 @@ class EditorFlowsTests(unittest.TestCase):
                     raise OSError("metadata replacement failed")
                 return replace(source, target)
             graph = self.graph(root); graph["nodes"][0]["parameters"]["value"] = 99
-            with patch("weavem.editor_flows.os.replace", side_effect=fail_metadata):
+            with patch("weavem.authoring.os.replace", side_effect=fail_metadata):
                 with self.assertRaises(OSError): save_flow("demo", graph, {"new": True}, saved["revision"], root)
             self.assertEqual(old, [(root / "flows" / n).read_bytes() for n in ("demo.py", "demo.toml", "demo.layout.json")])
 
     def test_commit_rechecks_external_change_and_large_journal_recovers(self):
-        import weavem.editor_flows as persistence
+        import weavem.authoring as persistence
         with workspace() as raw:
             root = self.project(Path(raw) / "project")
             saved = save_flow("demo", self.graph(root), {"old": True}, None, root)
             atomic = persistence._atomic_write
             path = root / "flows" / "demo.py"
             foreign = path.read_bytes() + b"\n# editor outside Weavem\n"
-            def mutate_then_commit(files, expected):
+            def mutate_then_commit(metadata_path, files, expected):
                 path.write_bytes(foreign)
-                return atomic(files, expected)
+                return atomic(metadata_path, files, expected)
             with patch.object(persistence, "_atomic_write", side_effect=mutate_then_commit):
                 with self.assertRaises(FlowConflictError): save_flow("demo", self.graph(root), None, saved["revision"], root)
             self.assertEqual(foreign, path.read_bytes())

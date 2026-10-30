@@ -146,7 +146,11 @@ test('guided parameters preserve empty strings, false, defaults, and JSON drafts
 
 test('guided fields track canvas wiring and become editable after disconnection', async ({ page }) => {
   const snapshot = JSON.parse(await readFile(metadataFile, 'utf-8'));
-  snapshot.tasks[0].metadata.inputs = ['text: str'];
+  snapshot.tasks[0].metadata.inputs = ['legacy prose is not a callable contract'];
+  snapshot.tasks[0].interface = { schema: 1, origin: 'source', complete: true,
+    parameters: [{ name: 'text', kind: 'positional_or_keyword', required: true,
+      has_default: false, default_known: false, annotation: 'str' }],
+    returns: { annotation: 'str' }, description: null, limitations: [] };
   const taskKey = `local:${snapshot.tasks[0].path}`;
   const graph = { kind: 'weavem.graph', schema: 1, name: 'wired_parameters', nodes: [
     { id: 'source', taskKey, parameters: { text: 'Hello' } },
