@@ -23,6 +23,9 @@ not the recommendations in an earlier experiment.
 
 ## Reports and evidence
 
+- [Core evolution](core-evolution.md): approved, unreleased core contracts,
+  staged implementation and acceptance record.
+
 The [history index](history/index.md) organizes the preserved simulations,
 acceptance trials, compatibility investigations, and release-readiness evidence.
 Keep successes, failures, and original evidence paths together; a later passing

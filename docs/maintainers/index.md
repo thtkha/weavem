@@ -29,6 +29,9 @@ maintainer test material, not the official first-project tutorial.
 
 ## Maintenance procedures
 
+- [Unreleased core contracts](core-contracts.md): inspection, task interfaces,
+  composition, authoring and observation design; see its status before use.
+
 - [Private alpha release runbook](releasing.md).
 - [0.1.0a2 release](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2).
 - [0.1.0a2 release CI](https://github.com/thtkha/weavem/actions/runs/40339054745):
