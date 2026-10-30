@@ -46,14 +46,17 @@ def _local_name(name: str) -> None:
         raise FlowError("local flow name must be a non-reserved Python identifier")
 
 
-def _spec(project, name: str) -> tuple[FlowSpec, Path]:
+def _spec(project, name: str, *, expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path]:
     _local_name(name)
     from .flow_sources import flow_metadata_path
     sidecar = flow_metadata_path(project, name)
     root = sidecar.parent
     _regular_tree(sidecar)
     try:
-        data = tomllib.loads(sidecar.read_text(encoding="utf-8"))
+        raw = sidecar.read_bytes()
+        if expected_metadata_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_metadata_sha256:
+            raise FlowError("flow metadata changed on disk; reload before running")
+        data = tomllib.loads(raw.decode("utf-8"))
         spec = FlowSpec.from_mapping(data.get("flow", data))
     except (OSError, ValueError) as exc:
         raise FlowError(f"cannot read flow metadata: {exc}") from exc
@@ -386,8 +389,8 @@ def load_flow(flow_id, version, *, store=None, project=None):
     return wrapped
 
 
-def load_local_flow(name, *, project=None):
-    """Load editable flow code; alias bindings stay anchored to the selected project."""
+def load_local_flow(name, *, project=None, expected_source_sha256=None, expected_metadata_sha256=None):
+    """Load editable flow code, optionally pinning the exact bytes before import."""
     config = resolve_project(project)
     _local_name(name)
     from .authoring import _process_lock, _recover_journal
@@ -399,8 +402,10 @@ def load_local_flow(name, *, project=None):
         # encoding/size support rather than acquiring visual-authoring limits.
         with _process_lock(metadata_path.parent):
             _recover_journal(metadata_path)
-            spec, source = _spec(config, name)
+            spec, source = _spec(config, name, expected_metadata_sha256=expected_metadata_sha256)
             raw = source.read_bytes()
+            if expected_source_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_source_sha256:
+                raise FlowError("flow source changed on disk; reload before running")
     except OSError as exc:
         raise FlowError(f"cannot read flow source: {exc}") from exc
     # Every local load is an independent source snapshot, not an immutable release.
