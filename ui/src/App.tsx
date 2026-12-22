@@ -4,12 +4,14 @@ import { LAYOUT_BOUNDS, constrainedLayout, loadEditorLayout, saveEditorLayout, t
 import {
   Background,
   BackgroundVariant,
+  ControlButton,
   Controls,
   Handle,
   MarkerType,
   MiniMap,
   Position,
   ReactFlow,
+  getViewportForBounds,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -73,6 +75,7 @@ type SavedFlowResponse = Partial<ProjectFlow> & { name: string; revision: string
 
 const nodeTypes = { task: TaskNode };
 const defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
+const maxCanvasZoom = 2;
 
 function normalizedFlowLayout(value: unknown): FlowLayout | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -439,14 +442,24 @@ export default function App() {
   }, [flow, measurements, openRevision]);
 
   const rememberViewport = (viewport: Viewport) => {
-    manualViewport.current = true;
     if (executionActive || !visualEditingAllowed) return;
     untouchedStartup.current = false;
     setDraft((current) => ({ ...current, viewport }));
   };
-  const rememberControlViewport = () => {
+  const rememberZoomViewport = () => {
     manualViewport.current = true;
     if (flow) window.requestAnimationFrame(() => rememberViewport(flow.getViewport()));
+  };
+  const fitViewport = () => {
+    // Fit follows the available canvas. Zoom and pan preserve deliberate framing.
+    manualViewport.current = false;
+    const pane = canvasViewport.current;
+    if (!flow || !pane?.clientWidth || !pane.clientHeight) return;
+    const nodes = flow.getNodes();
+    if (!nodes.length || nodes.some((node) => !node.measured?.width || !node.measured.height)) return;
+    const viewport = getViewportForBounds(flow.getNodesBounds(nodes), pane.clientWidth, pane.clientHeight, CANVAS_MIN_ZOOM, maxCanvasZoom, 0.1);
+    void flow.setViewport(viewport);
+    rememberViewport(viewport);
   };
 
   useEffect(() => {
@@ -1442,15 +1455,24 @@ export default function App() {
               setSelectedEdgeIds(new Set());
             }}
             onMoveStart={(event) => { if (event) manualViewport.current = true; }}
-            onMoveEnd={(event, viewport) => { if (event) rememberViewport(viewport); }}
+            onMoveEnd={(event, viewport) => {
+              if (!event) return;
+              manualViewport.current = true;
+              rememberViewport(viewport);
+            }}
             minZoom={CANVAS_MIN_ZOOM}
+            maxZoom={maxCanvasZoom}
             defaultViewport={draft.viewport ?? defaultViewport}
             deleteKeyCode={null}
             multiSelectionKeyCode={['Meta', 'Control']}
             aria-label="Weavem draft graph"
           >
             <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--color-line)" />
-            <Controls showInteractive={false} onZoomIn={rememberControlViewport} onZoomOut={rememberControlViewport} onFitView={rememberControlViewport} />
+            <Controls showInteractive={false} showFitView={false} onZoomIn={rememberZoomViewport} onZoomOut={rememberZoomViewport}>
+              <ControlButton className="react-flow__controls-fitview" title="Fit View" aria-label="Fit View" onClick={fitViewport}>
+                {icon('fullscreen')}
+              </ControlButton>
+            </Controls>
             {minimapOpen && minimapTarget && createPortal(<MiniMap
               style={{ width: 110, height: 80 }}
               nodeColor={(node) => (node.data as NodeData).task?.provenance === 'released' ? 'var(--color-released)' : 'var(--color-accent)'}

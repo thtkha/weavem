@@ -25,8 +25,16 @@ async function reachableNodesAndPorts(page: Page) {
 }
 
 for (const width of [1280, 1440, 1920]) {
-  for (const kind of ['generated', 'selected'] as const) {
-    test(`completed result leaves the ${kind} canvas reachable at ${width}px`, async ({ page }) => {
+  const cases = [
+    { kind: 'generated', camera: 'open' },
+    { kind: 'selected', camera: 'open' },
+    ...(width === 1440 ? [
+      { kind: 'generated', camera: 'fit' },
+      { kind: 'generated', camera: 'fit-save' },
+    ] : []),
+  ];
+  for (const { kind, camera } of cases) {
+    test(`completed result leaves the ${kind} canvas reachable at ${width}px after ${camera}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const metadata = JSON.parse(await readFile(new URL('./metadata.json', import.meta.url), 'utf8'));
       const taskKey = `local:${metadata.tasks[0].path}`;
@@ -41,18 +49,18 @@ for (const width of [1280, 1440, 1920]) {
           { id: 'd', source: 'retail', target: 'combine', argument: 'retail' },
         ],
       };
-      const response = {
+      let saved = {
         name, revision: 'saved-r1', editable: true, graph,
         layout: {
           schema: 1,
-          viewport: { x: 25.809523809523853, y: 50.27777777777777, zoom: 1.0158730158730158 },
+          viewport: camera === 'fit-save' ? { x: 0, y: 0, zoom: 1 } : { x: 25.809523809523853, y: 50.27777777777777, zoom: 1.0158730158730158 },
           nodes: positions,
         },
       };
       const posts: string[] = [];
       let finish = false;
       const run = () => ({
-        runId: 'run-test', status: finish ? 'completed' : 'running', revision: 'saved-r1', flowName: name,
+        runId: 'run-test', status: finish ? 'completed' : 'running', revision: saved.revision, flowName: name,
         nodes: finish ? Object.fromEntries(positions.map(({ id }) => [id, { status: 'completed' }])) : {},
         logs: finish ? 'Finished all four tasks' : '',
         ...(finish ? { resultValue: { kind: 'json', preview: '', truncated: false, value: { combine_totals: { online: 12, retail: 9, total: 21 } } } } : {}),
@@ -65,11 +73,25 @@ for (const width of [1280, 1440, 1920]) {
           token: 'test', project: metadata.project.root, metadata, bindings: { [taskKey]: 'normalize' },
           flows: [{ name, revision: 'saved-r1', editable: true }],
         } });
-        if (path === `/api/flows/${name}`) return route.fulfill({ json: response });
+        if (path === `/api/flows/${name}`) {
+          if (request.method() === 'POST') {
+            const body = request.postDataJSON();
+            if (body.mode === 'review') return route.fulfill({ json: {
+              allowed: true, reviewToken: 'layout-review', affectedFlows: [name],
+              changes: [{ path: `${name}.layout.json`, diff: '+ updated viewport' }],
+            } });
+            expect(body.reviewToken).toBe('layout-review');
+            saved = { ...saved, revision: 'saved-r2', layout: body.layout };
+          }
+          return route.fulfill({ json: saved });
+        }
         if (path === `/api/flows/${name}/last-run`) return route.fulfill({ json: finish ? {
-          runId: 'run-test', snapshot: { flowName: name, revision: 'saved-r1' }, state: run(),
+          runId: 'run-test', snapshot: { flowName: name, revision: saved.revision }, state: run(),
         } : { inspection: null } });
-        if (path === '/api/runs' || path === '/api/runs/run-test') return route.fulfill({ json: run() });
+        if (path === '/api/runs' || path === '/api/runs/run-test') {
+          if (request.method() === 'POST') expect(request.postDataJSON().revision).toBe(saved.revision);
+          return route.fulfill({ json: run() });
+        }
         return route.fulfill({ status: 404, json: { error: 'Unexpected request' } });
       });
       await page.goto('/');
@@ -77,9 +99,21 @@ for (const width of [1280, 1440, 1920]) {
       await page.getByRole('button', { name: 'Replace draft' }).click();
       await expect(page.getByTestId('task-node')).toHaveCount(4);
       if (kind === 'selected') await page.getByRole('button', { name: /^Forecast online,/ }).click();
-      const savedDraft = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.viewport, STORAGE_KEY);
+      const savedDraft = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), STORAGE_KEY);
       await expect.poll(savedDraft).toBeTruthy();
-      const originalViewport = await savedDraft();
+      if (camera !== 'open') {
+        await page.getByRole('button', { name: 'Fit View', exact: true }).press('Enter');
+        await expect(page.getByText('In sync', { exact: true })).toBeVisible();
+      }
+      if (camera === 'fit-save') {
+        await expect.poll(async () => (await savedDraft())?.viewport).not.toEqual(saved.layout.viewport);
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: 'Confirm save', exact: true }).click();
+        await expect(page.getByText(`Saved flow ${name}`, { exact: true })).toBeVisible();
+        expect(posts).toEqual([`/api/flows/${name}`, `/api/flows/${name}`]);
+      }
+      const beforeRun = posts.length;
+      const draftBeforeRun = await savedDraft();
       await page.getByRole('button', { name: 'Run saved', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Cancel run', exact: true })).toBeVisible();
       finish = true;
@@ -101,7 +135,7 @@ for (const width of [1280, 1440, 1920]) {
       await page.getByRole('button', { name: 'Show run log', exact: true }).click();
       await expect.poll(() => reachableNodesAndPorts(page)).toEqual(expected);
       await expect(page.getByText('In sync', { exact: true })).toBeVisible();
-      expect(await savedDraft()).toEqual(originalViewport);
+      expect(await savedDraft()).toEqual(draftBeforeRun);
       if (width === 1440) {
         const transform = () => page.locator('.react-flow__viewport').evaluate((viewport) => (viewport as HTMLElement).style.transform);
         const fitted = await transform();
@@ -113,7 +147,7 @@ for (const width of [1280, 1440, 1920]) {
         await expect.poll(transform).toEqual(manual);
         await expect(page.getByText('In sync', { exact: true })).toBeVisible();
       }
-      expect(posts).toEqual(['/api/runs']);
+      expect(posts.slice(beforeRun)).toEqual(['/api/runs']);
     });
   }
 }
