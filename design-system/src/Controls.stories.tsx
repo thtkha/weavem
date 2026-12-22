@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Check, Play, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, ConfirmDialog, Panel, ReferenceSheet, Status } from './primitives';
 
 function Controls() {
@@ -9,6 +9,16 @@ function Controls() {
   const [channel, setChannel] = useState('All channels');
   const [include, setInclude] = useState(true);
   const [deleted, setDeleted] = useState(false);
+  const confirmation = useRef<HTMLDivElement>(null);
+  const changedConfirmation = useRef(false);
+  useLayoutEffect(() => {
+    if (changedConfirmation.current) confirmation.current?.querySelector('button')?.focus();
+  }, [deleted]);
+
+  function changeRemoval(value: boolean) {
+    changedConfirmation.current = true;
+    setDeleted(value);
+  }
 
   return <ReferenceSheet name="Controls" title="Controls"
     description="Action hierarchy, field behavior and confirmation for changes with consequences.">
@@ -32,7 +42,7 @@ function Controls() {
           <label className="field">Channel<select value={channel} onChange={(event) => setChannel(event.target.value)}>
             <option>All channels</option><option>Online</option><option>Retail</option>
           </select></label>
-          <label className="field">Source ID<input value="sales_by_channel" readOnly /></label>
+          <label className="field">Source ID<input value="sales.sample_sales" readOnly /></label>
           <label className="check"><input type="checkbox" checked={include} onChange={(event) => setInclude(event.target.checked)} />Include simulated inputs</label>
         </div>
       </Panel>
@@ -40,12 +50,14 @@ function Controls() {
     <Panel title="Confirmation">
       <div className="dialog-sample">
         <div><h3>Remove a connection</h3><p className="muted">Confirm the effect on the input before removing its wire.</p></div>
-        {deleted ? <div className="inline-group"><Status tone="success"><span role="status">Wire removed</span></Status>
-          <Button onClick={() => setDeleted(false)}>Restore example</Button></div> :
-          <ConfirmDialog title="Remove online wire?" variant="danger" confirmLabel="Remove wire" onConfirm={() => setDeleted(true)}
-            trigger={<><Trash2 size={15} aria-hidden="true" />Remove wire</>}>
-            The online input will be disconnected from sales.online. Other connections are kept.
-          </ConfirmDialog>}
+        <div className="inline-group" ref={confirmation}>
+          {deleted ? <><Status tone="success"><span role="status">Wire removed</span></Status>
+            <Button onClick={() => changeRemoval(false)}>Restore example</Button></> :
+            <ConfirmDialog title="Remove online wire?" variant="danger" confirmLabel="Remove wire" onConfirm={() => changeRemoval(true)}
+              trigger={<><Trash2 size={15} aria-hidden="true" />Remove wire</>}>
+              Forecast online’s sales input will be disconnected from Sample sales. The other three connections stay in place.
+            </ConfirmDialog>}
+        </div>
       </div>
     </Panel>
     <Panel title="Focus and selection">

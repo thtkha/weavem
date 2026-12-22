@@ -16,6 +16,7 @@ npm run storybook
 For a static review, run:
 
 ```sh
+npm test
 npm run typecheck
 npm run build-storybook
 python3 -m http.server 6106 --bind 127.0.0.1 --directory storybook-static
@@ -33,13 +34,14 @@ python3 -m http.server 6106 --bind 127.0.0.1 --directory storybook-static
 
 ## Workflow walkthrough
 
-1. Search for a source or transform. Select **Sales by channel** to inspect the shared read-only values. Select **Sum channels** to configure its result label and map the two input fields.
-2. Remove an existing wire. Drag an output port to an input port to reconnect it. With the keyboard, focus an output and activate it with Space or Enter, then move to the desired input and activate it. Escape cancels a pending connection. The inspector selects the same fields through labelled controls.
-3. Edit the result label, choose **Simulate external save**, then choose **Save draft**. The gallery surfaces the revision conflict. **Refresh baseline** preserves the draft and refreshes the comparison revision. Save again to write the draft to the in-memory snapshot.
-4. Save the original field mapping and choose **Run saved**. Review the shared-source warning and confirm. The saved inputs produce online 14 + retail 9 = 23. Enable **Fail next run** to exercise recovery. **Retry simulation** uses the snapshot of the failed attempt even if the draft has changed.
+1. Search for `forecast_online` and select **Forecast online**. Its **Sample sales → sales** field initially reads `previous_online` (10). Choose `online` (12) in the visual picker. **Sample sales** has read-only sample values, and **Forecast retail** has a synthetic pin listed in its inspector.
+2. Select **Save draft**, review the shared-source warning for `flows/sales_forecast.py` and `sales_dashboard`, and confirm **Save revision**. The gallery keeps this revision in memory. In the actual editor, the saved revision is editable Python. From the same project, `weavem flow run sales_forecast` executes that saved file headlessly.
+3. Enable **Fail next run**, choose **Run saved**, and confirm. **Retry simulation** uses the exact saved snapshot from the failed attempt. With the original growth and the corrected field it returns online 14, retail 9 and total 23. Expand the completed tasks to inspect the executed mappings. With the original `previous_online` field, the result is 21.
+4. Remove a wire from the connection list, then reconnect it by dragging between ports or activating the output and input with clicks or the keyboard. Escape cancels a pending connection. An incomplete draft cannot replace the last valid saved revision. Change growth or either Combine totals input, save, and run again to see the result change.
+5. To try the conflict path, edit the draft and choose **Simulate external save**. **Save draft** stops at the conflict. **Compare changes** shows the draft alongside the newer saved revision. Cancel keeps the draft intact. **Keep draft and refresh** preserves the draft and the new source note. Save when ready. **Reopen saved** explicitly replaces local edits after confirmation.
 
 ## Implementation and handoff
 
-The gallery starts from editor commit `68179af20c1ac901eea61b13b4f55c8411b58770`. [The runtime stylesheet](src/tokens.css) defines the palette, typography, spacing and motion values. [Shared primitives](src/primitives.tsx) provide the sheet shell, panels, controls, dialogs and feedback, while [the Workflow story](src/Workflow.tsx) owns the bounded authoring and execution simulation.
+The gallery starts from editor commit `68179af20c1ac901eea61b13b4f55c8411b58770`. This four-task successor builds on gallery commit `5a1c2d78f1c3b33d536c4a70ab25c85226847083`. [The runtime stylesheet](src/tokens.css) defines the palette, typography, spacing and motion values. [Shared primitives](src/primitives.tsx) provide the sheet shell, panels, controls, dialogs and feedback, while [the Workflow story](src/Workflow.tsx) owns the bounded authoring and execution simulation.
 
-The author verified the production build and the five direct sheets using headless Chromium at 1280, 1440 and 1920 pixels. Browser checks cover search, task configuration, keyboard and pointer wiring, dialog focus, stale saves, progress, failure, retry, the synthetic result, density and Storybook navigation. The local run stores full sheet captures and verification logs outside Git. Separate review and visual verification can use the generated `index.json` and direct sheet URLs.
+The forecast model tests cover remapping, numeric growth, wiring and validation. Browser checks cover five direct sheets at 1280, 1440 and 1920 pixels, plus the 640-pixel workflow and density layouts. The browser evidence includes focus, pin details, invalid drafts, stale-save recovery, shared-source confirmation, retry, saved revision identity, and flow from inputs to results. Each build has its own evidence directory. Independent review can discover the sheets from the generated `index.json`.

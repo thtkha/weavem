@@ -2,7 +2,7 @@ import {
   Activity, Box, Cable, Check, CircleAlert, CircleHelp, Info, Layers3, LoaderCircle, Lock, SlidersHorizontal,
 } from 'lucide-react';
 import { useId, useRef } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 const sheets = ['Foundations', 'Controls', 'Workflow', 'Density', 'Feedback'] as const;
 type SheetName = typeof sheets[number];
@@ -42,16 +42,17 @@ export function ReferenceSheet({ name, title, description, children }: {
   );
 }
 
-export function Panel({ title, icon, aside, children, className = '' }: {
+export function Panel({ title, icon, aside, children, headingRef, className = '' }: {
   title: string;
   icon?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
   className?: string;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const id = useId();
   return <section className={'panel ' + className} aria-labelledby={id}>
-    <header className="panel-heading"><h2 id={id}>{icon && <span className="panel-heading-icon" aria-hidden="true">{icon}</span>}{title}</h2>{aside}</header>
+    <header className="panel-heading"><h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{icon && <span className="panel-heading-icon" aria-hidden="true">{icon}</span>}{title}</h2>{aside}</header>
     <div className="panel-body">{children}</div>
   </section>;
 }
@@ -92,11 +93,12 @@ export function RunProgress({ value }: { value: number }) {
   </div>;
 }
 
-export function ConfirmDialog({ title, children, trigger, onConfirm, confirmLabel, variant = 'primary', disabled }: {
+export function ConfirmDialog({ title, children, trigger, onConfirm, beforeOpen, confirmLabel, variant = 'primary', disabled }: {
   title: string;
   children: ReactNode;
   trigger: ReactNode;
   onConfirm: () => void;
+  beforeOpen?: () => boolean;
   confirmLabel: string;
   variant?: Variant;
   disabled?: boolean;
@@ -106,7 +108,7 @@ export function ConfirmDialog({ title, children, trigger, onConfirm, confirmLabe
   const descriptionId = useId();
   return <>
     <Button variant={variant === 'danger' ? 'secondary' : variant} disabled={disabled}
-      onClick={() => dialog.current?.showModal()}>{trigger}</Button>
+      onClick={() => { if (!beforeOpen || beforeOpen()) dialog.current?.showModal(); }}>{trigger}</Button>
     <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}>
       <form method="dialog">
         <CircleHelp className="dialog-icon" size={23} aria-hidden="true" />
@@ -114,7 +116,10 @@ export function ConfirmDialog({ title, children, trigger, onConfirm, confirmLabe
         <div id={descriptionId} className="dialog-description">{children}</div>
         <div className="dialog-actions">
           <Button type="submit" autoFocus>Cancel</Button>
-          <Button variant={variant} type="submit" onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={variant} onClick={() => {
+            dialog.current?.close();
+            onConfirm();
+          }}>{confirmLabel}</Button>
         </div>
       </form>
     </dialog>
