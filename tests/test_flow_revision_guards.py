@@ -11,6 +11,12 @@ from weavem.flows import FlowError, load_local_flow
 
 class FlowRevisionGuardTests(unittest.TestCase):
     def test_build_recovers_source_metadata_and_pinned_task_before_testing(self):
+        self._assert_recovered_build("sample")
+
+    def test_build_through_sibling_recovers_shared_source_before_testing(self):
+        self._assert_recovered_build("other")
+
+    def _assert_recovered_build(self, name):
         from weavem import authoring
         from weavem.bindings import manifest_digest
         from weavem.build import build, publish
@@ -39,7 +45,10 @@ class FlowRevisionGuardTests(unittest.TestCase):
             metadata = ('[flow]\nflow_id="revision.sample"\nversion="1"\n'
                         'source="sample.py"\nexport="sample"\ntasks=["identity"]\n')
             saved = authoring.write_flow("sample", source, metadata, None, root)
-            tests = root / "tests/flows/sample"
+            sibling = saved.metadata_path.with_name("other.toml")
+            sibling.write_text(metadata.replace("revision.sample", "revision.other"))
+            before = authoring.read_flow("other", root)
+            tests = root / "tests/flows" / name
             tests.mkdir(parents=True)
             (tests / "test_flow.py").write_text(
                 "import unittest\nfrom flows.sample import sample\nclass T(unittest.TestCase):\n"
@@ -60,10 +69,13 @@ class FlowRevisionGuardTests(unittest.TestCase):
                                          saved.revision, root)
             self.assertEqual(edited, saved.source_path.read_text())
             self.assertEqual(metadata, saved.metadata_path.read_text())
-            candidate = build_flow("sample", project=root, work_dir=root / "work")
+            candidate = build_flow(name, project=root, work_dir=root / "work")
             self.assertEqual(source, saved.source_path.read_text())
+            self.assertFalse(list(saved.metadata_path.parent.glob("*.journal")))
             self.assertEqual(saved, authoring.read_flow("sample", root))
+            self.assertEqual(before, authoring.read_flow("other", root))
             manifest = json.loads(candidate.manifest_path.read_bytes())
+            self.assertEqual(f"revision.{name}", manifest["flow_id"])
             self.assertEqual("1", manifest["version"])
             self.assertEqual(source.encode(), (candidate.root / manifest["artifact_name"]).read_bytes())
             self.assertEqual([{"alias": "identity", "task_id": "revision.identity", "version": "1",
@@ -71,8 +83,15 @@ class FlowRevisionGuardTests(unittest.TestCase):
             pinned = json.loads(store.resolve("revision.identity", "1").manifest_path.read_bytes())
             self.assertEqual("Original identity.", pinned["interface"]["description"])
             publish_flow(candidate, store=store)
-            self.assertEqual(1, load_flow("revision.sample", "1", store=store).fn())
+            released = load_flow(f"revision.{name}", "1", store=store)
+            self.assertEqual(1, released.fn())
             self.assertEqual(1, load_local_flow("sample", project=root).fn())
+            self.assertEqual(1, load_local_flow("other", project=root).fn())
+            authoring.write_flow("other", edited, before.metadata.replace('version="1"', 'version="2"'),
+                                 before.revision, root)
+            self.assertEqual(2, load_local_flow("sample", project=root).fn())
+            self.assertEqual(2, load_local_flow("other", project=root).fn())
+            self.assertEqual(1, released.fn())
 
     def test_expected_hashes_pin_the_source_and_metadata_bytes_used(self):
         with workspace() as directory:
