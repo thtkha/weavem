@@ -11,9 +11,9 @@ Item 14 covers the shared design rules, interactive Storybook gallery, and sheet
 | Sheet ID | Check |
 | --- | --- |
 | `reference-foundations--sheet` | F1 palette, typography, spacing, icons and contrast |
-| `reference-controls--sheet` | C1 keyboard path, focus, forms, dialogs and control states |
+| `reference-controls--sheet` | C1 keyboard path, focus, forms, dialogs and control states. D1 comparison for persistent pressed cues |
 | `reference-workflow--sheet` | W1–W6 on the synthetic flow |
-| `reference-density--sheet` | D1 desktop widths, long labels and empty containers |
+| `reference-density--sheet` | D1 desktop widths, long labels, empty containers and selection |
 | `reference-feedback--sheet` | C1 announcements, W4–W6 recovery states and D1 empty states |
 
 ### Fixture
@@ -94,6 +94,12 @@ The final result exposes online **14**, retail **9**, and total **23**. The earl
 - **Pass** — At 1280 × 800 the library, canvas, inspector and execution details coexist with usable contained scrolling, no overlap, no lost action, and no page-wide horizontal scroll to reach controls. Truncated labels have a keyboard-accessible full value. At zoom the supported compact presentation or desktop fallback keeps recovery reachable. Each empty state explains what is empty and offers the relevant next action when there is one.
 - **Retain** — Viewport and zoom measurements, width-specific captures or Operator references, plus long-label, empty and recovery states.
 
+#### Selection and density
+
+- **Steps** — On Density at 1440 and 640 CSS px, repeat in standard colors and Chromium forced light and dark. Start with **online** selected. Tab to **retail**, observe its focus ring before selection, activate it with Space, and verify **Selected forecast** displays `combine_totals.retail` and **9**. Tab away and inspect the row and its embedded pressed button again. Use Enter to switch back to online and verify `combine_totals.online` and **14**. Switch **Compact → Comfortable → Compact** by keyboard, move focus elsewhere after each switch, and verify the row and inspector retain the same selection. On Controls, Tab onto the pressed **Online** specimen and then away to compare its checkmark with the keyboard ring.
+- **Pass** — Row and embedded pressed-button selection remain visually identifiable with focus elsewhere in each palette. The current mode also keeps a visible pressed cue. A separate keyboard focus ring appears on the focused control even before it is selected. Each switch updates the inspector and leaves only the current row button and current mode pressed. Switching rows does not shift or clip the table or inspector. Comfortable increases row height and returning to Compact restores it. Controls keeps its pressed checkmark after focus leaves.
+- **Retain** — Captures with focus on and away from the toggles, separate row and button paint evidence, inspector field and value, both mode states and a viewport/palette record. Record Chromium media emulation separately from native OS high-contrast and live assistive-technology testing.
+
 Reference criteria for F1, C1 and W2 include use of color, text and non-text contrast, keyboard access, focus order and visibility, focus not obscured, dragging alternatives, target size, error identification and status messages. Check 24 × 24 CSS-pixel pointer targets or document the applicable spacing or other exception for dense controls. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 
 ## Independent critique and automation
@@ -118,6 +124,19 @@ The browser override is optional when the Playwright-managed Chromium is install
 On frozen gallery `5a1c2d78f1c3b33d536c4a70ab25c85226847083`, removal leaves focus on the document body when the trigger disappears, Run leaves focus there during progress and after completion, and incomplete Save replaces the runnable snapshot. The test also checks that the incomplete mapping stays editable and that correcting it restores a runnable saved revision and result **23**.
 
 On the four-task gallery, the initial `previous_online` mapping yields **21**. The focus run saves the remap to `online` through the shared-source confirmation before asserting **23**. The incomplete-save case preserves the original runnable revision while the draft is missing its input, then confirms the corrected save and run.
+
+### Density selection regression check
+
+Use the same pinned artifact setup and pass `density-selection` as the fourth argument to [phase1-regressions.mjs](phase1-regressions.mjs). Point `WEAVEM_REVIEW_PLAYWRIGHT` to the verification package's Playwright entry point so the runner can also resolve its existing `pngjs` dependency. The suite runs Density and Controls at each width and palette. It compares paint for the same row, its button and each mode with focus held elsewhere. The row comparison excludes the embedded button so a button cue alone cannot satisfy it.
+
+```bash
+WEAVEM_REVIEW_PLAYWRIGHT=/absolute/path/to/verification/node_modules/playwright/index.mjs \
+WEAVEM_REVIEW_BROWSER=/absolute/path/to/chrome-headless-shell \
+node design-system/review/phase1-regressions.mjs \
+  /absolute/path/to/pinned-artifact FULL_GALLERY_COMMIT /private/review/new-density-run density-selection
+```
+
+The original Density failure control is `9e731af92133143e3fa911f4d30eaf434f7a4c48`. Selection, mode and inspector behavior work there. In forced colors the rows, row buttons and density mode buttons lose their persistent visual selection cues when focus moves away. The Controls checkmark remains visible.
 
 ## Evidence and gate
 

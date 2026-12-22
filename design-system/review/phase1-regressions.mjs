@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { densitySelectionCases } from './density-selection.mjs';
 
 const controls = 'reference-controls--sheet';
 const workflow = 'reference-workflow--sheet';
@@ -16,7 +18,7 @@ const onlineField = page => region(page, 'Task inspector').getByRole('combobox',
   name: /^(?:Online input field|Sample sales.*sales.*required\))$/i,
 });
 
-async function loadBuild(artifact, revision) {
+async function loadBuild(artifact, revision, stories) {
   const [recorded] = (await readFile(join(artifact, 'revision.txt'), 'utf8')).trim().split(/\s+/);
   if (!/^[a-f0-9]{40}$/.test(revision) || recorded !== revision) {
     throw new Error(`Build revision mismatch: expected ${revision}, handoff records ${recorded}`);
@@ -44,8 +46,8 @@ async function loadBuild(artifact, revision) {
     throw new Error('Static directory inventory does not match the manifest');
   }
   const { entries } = JSON.parse(files.get('index.json'));
-  if (!files.has('iframe.html') || [controls, workflow].some(id => entries[id]?.type !== 'story')) {
-    throw new Error('Pinned build is missing the Controls or Workflow reference story');
+  if (!files.has('iframe.html') || stories.some(id => entries[id]?.type !== 'story')) {
+    throw new Error(`Pinned build is missing an iframe or required reference story: ${stories.join(', ')}`);
   }
   return { files, manifestSha256: digest(manifest) };
 }
@@ -72,16 +74,18 @@ async function serve(files) {
   });
 }
 
-async function keyboardActivate(page, target) {
+async function tabTo(page, target, key = 'Tab') {
   await visible(target);
   for (let step = 0; step < 60; step++) {
-    if (await target.evaluate(node => node === document.activeElement)) {
-      await page.keyboard.press('Enter');
-      return;
-    }
-    await page.keyboard.press('Tab');
+    if (await target.evaluate(node => node === document.activeElement)) return;
+    await page.keyboard.press(key);
   }
-  throw new Error(`Could not reach expected control by Tab: ${target}`);
+  throw new Error(`Could not reach expected control by ${key}: ${target}`);
+}
+
+async function keyboardActivate(page, target) {
+  await tabTo(page, target);
+  await page.keyboard.press('Enter');
 }
 
 async function focusEvidence(page, meaningful) {
@@ -220,14 +224,14 @@ const cases = [
   },
 ];
 
-const [handoff, revision, output] = process.argv.slice(2);
-const report = { revision, viewport, cases: [], setupErrors: [] };
+const [handoff, revision, output, suite = 'focused'] = process.argv.slice(2);
+const report = { revision, viewport, suite, cases: [], setupErrors: [] };
 let directory;
 let server;
 let browser;
 try {
   if (!handoff || !revision || !output || !process.env.WEAVEM_REVIEW_PLAYWRIGHT) {
-    throw new Error('Usage: WEAVEM_REVIEW_PLAYWRIGHT=/absolute/path/to/playwright/index.mjs node phase1-regressions.mjs <artifact-root> <revision> <new-evidence-directory>');
+    throw new Error('Usage: WEAVEM_REVIEW_PLAYWRIGHT=/absolute/path/to/playwright/index.mjs node phase1-regressions.mjs <artifact-root> <revision> <new-evidence-directory> [density-selection]');
   }
   const artifact = await realpath(handoff);
   const out = resolve(output);
@@ -237,19 +241,28 @@ try {
   }
   await mkdir(destination, { mode: 0o700 });
   directory = destination;
-  const build = await loadBuild(artifact, revision);
+  const playwright = pathToFileURL(resolve(process.env.WEAVEM_REVIEW_PLAYWRIGHT));
+  let checks = cases;
+  if (suite === 'density-selection') {
+    const { PNG } = createRequire(playwright)('pngjs');
+    checks = densitySelectionCases(bytes => PNG.sync.read(bytes), tabTo);
+  } else if (suite !== 'focused') {
+    throw new Error(`Unknown regression suite: ${suite}`);
+  }
+  const build = await loadBuild(artifact, revision, [...new Set(checks.map(check => check.story))]);
   Object.assign(report, { artifact, staticFiles: build.files.size, manifestSha256: build.manifestSha256 });
   process.env.TMPDIR = directory;
-  const { chromium } = await import(pathToFileURL(resolve(process.env.WEAVEM_REVIEW_PLAYWRIGHT)).href);
+  const { chromium } = await import(playwright.href);
   server = await serve(build.files);
   const origin = `http://127.0.0.1:${server.address().port}`;
   report.origin = origin;
   browser = await chromium.launch({ executablePath: process.env.WEAVEM_REVIEW_BROWSER });
   report.browser = browser.version();
-  for (const { id, story, test } of cases) {
-    const result = { id, story, checks: [], errors: [], captures: [] };
+  for (const { id, story, test, context: options } of checks) {
+    const settings = { viewport, colorScheme: 'dark', reducedMotion: 'reduce', ...options };
+    const result = { id, story, settings, checks: [], errors: [], captures: [] };
     report.cases.push(result);
-    const context = await browser.newContext({ viewport, colorScheme: 'dark', reducedMotion: 'reduce' });
+    const context = await browser.newContext(settings);
     const page = await context.newPage();
     try {
       await context.route('**/*', route => {
@@ -268,8 +281,9 @@ try {
       await test(page, (expectation, passed, actual) => result.checks.push({ expectation, passed, actual }),
         async state => {
           const file = `${id}-${state}.png`;
-          await page.screenshot({ path: join(directory, file) });
+          const bytes = await page.screenshot({ path: join(directory, file) });
           result.captures.push(file);
+          return bytes;
         });
     } catch (error) {
       result.errors.push(error.message);
