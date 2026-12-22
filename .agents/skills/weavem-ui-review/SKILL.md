@@ -1,34 +1,29 @@
 ---
 name: weavem-ui-review
-description: Critique or audit an existing Weavem Phase 1 design, gallery surface, or visual sheet and return prioritized findings. Use when the deliverable is an assessment grounded in an existing artifact. Use weavem-ui-testing when executable checks or reproduction evidence are the deliverable.
+description: Critique or audit an existing Weavem live editor, gallery state or visual sheet. Use to return prioritized findings grounded in implementation and rendered evidence.
 ---
 
 # Weavem UI review
 
-Read the repository-root [PRODUCT.md](../../../PRODUCT.md) and
-[DESIGN.md](../../../DESIGN.md) first. They own product and design decisions.
-If either is missing or describes an earlier phase, identify the gap and
-refer unresolved decisions to the Writer. Review against confirmed rules and
-mark any verdict that depends on the missing revision.
+Read [PRODUCT.md](../../../PRODUCT.md) and [DESIGN.md](../../../DESIGN.md).
+Identify the exact revision and surface under review. Apply the corresponding
+acceptance criteria.
 
-- For a critique, walk through the example in the order the user would use
-  it. Check whether hierarchy, density, labels and cues make task identity,
-  the current state and the next action easy to scan. Compare the sheet with
-  the equivalent gallery state when both are available.
-- For an audit, inspect the implementation and the rendered states when
-  available. Check names and roles, visible focus, keyboard paths and focus
-  return, contrast, status announcements, overflow and motion preferences
-  as relevant. Check the actual theme roles used for focus, selection and
-  semantic status, including neighboring states.
-- Report each material finding with priority, location or state, evidence,
-  user impact and a bounded correction. Label judgment, observed failures
-  and checks needing a live browser. Limit any conformance claim to the
-  criteria and states actually checked. A review returns findings and any
-  suggested fixes for the responsible owner.
+- Walk through the user journey. For the live editor, follow project discovery,
+  task selection, wiring and mapping, source review, save, reopen, run and
+  inspection. Compare visible project, draft, saved and executed identity.
+  Check how stale or shared source and unsupported edits affect the draft and
+  the next available action. For gallery sheets, compare the captured state
+  with the matching synthetic story.
+- Check keyboard/pointer equivalence, accessible names, persistent selection,
+  focus return, contrast and status announcements. Include dense values,
+  forced colors and narrow-window recovery where relevant. Check the theme
+  roles against the design contract.
+- Report material findings with priority, location, evidence, impact and a
+  bounded correction. Distinguish observed failures from design judgment and
+  claims that need further verification.
 
-The local critique and audit adapt Impeccable's two review modes and
-Vercel's accessibility and interaction checks. They run with the evidence
-and tools already available. See [external references](../REFERENCES.md)
-only for an explicitly requested deeper comparison.
-For an explicitly requested detector run on approved gallery inputs, see the
-[pinned Impeccable audit procedure](references/impeccable-audit.md).
+Use UI testing when executable checks or new reproduction evidence are the
+deliverable. Use the [pinned Impeccable procedure](references/impeccable-audit.md)
+for an explicitly requested detector run on approved inputs. See
+[external references](../REFERENCES.md) for a deeper comparison.

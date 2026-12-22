@@ -102,6 +102,16 @@ IMPECCABLE_BROWSER="$weavem_browser" \
   2> "$weavem_audit_dir/${weavem_story_id}-${weavem_viewport}.stderr"
 ```
 
+## Audit an approved live candidate
+
+Use the approved revision's `ui/src` for the source scan. For a rendered
+scan, use a private fixture project and the normal loopback launcher. Record
+the candidate revision, fixture, loaded flow, viewport and actual rendered
+state. If the detector browser opens a disconnected or empty state, limit
+its findings to that state. Use the live browser walkthrough for connected
+behavior. Keep the bridge on loopback and credentials out of the scan.
+[Live acceptance criteria](../../../../DESIGN.md#live-editor-acceptance)
+
 ## Read the evidence
 
 - **Automated source pass.** CSS, JSX and TSX get pattern checks. This
@@ -122,7 +132,8 @@ IMPECCABLE_BROWSER="$weavem_browser" \
 - **Manual review.** Judge hierarchy, legibility, semantics and the fit to
   the Weavem workbench in context. Verify keyboard paths, focus restoration
   and state transitions with actual interactions. Check sheet provenance
-  against the captured story and state. A detector hit is a review input,
+  against the captured story and state. Check live behavior against the
+  recorded fixture and candidate. A detector hit is a review input,
   and a clean run supports only the rules and states it exercised.
   [Detector contract](https://github.com/pbakaus/impeccable/blob/1a6aada734b710b06fb6affab411faaf114d8dd0/docs/CLI-CONTRACT.md)
   [Browser discovery](https://github.com/pbakaus/impeccable/blob/1a6aada734b710b06fb6affab411faaf114d8dd0/crates/browser/src/discovery.rs)

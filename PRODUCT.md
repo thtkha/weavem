@@ -25,9 +25,10 @@ is not a claim of zero installed dependencies.
 
 ## Operating Context
 
-This is an unreleased desktop-browser editor experiment. A local bridge selects
-one trusted project, reads bindings, saves supported Python flows, and executes
-through the normal loader. Static review previews are non-executable.
+The unreleased editor is a desktop-browser workbench. A local bridge opens one
+trusted project, discovers its bindings and saved flows, and executes through
+the normal loader. Static previews show synthetic states. See the [editor
+guide](ui/README.md) for the recorded baseline and candidate status.
 
 ## Capabilities and Constraints
 
@@ -39,9 +40,8 @@ collaboration, or mobile authoring is introduced by this experiment.
 
 ## Brand Commitments
 
-Weavem terminology is tasks and flows. The practical experiment preserves the
-owner-approved visual identity; calm and expressive alternatives have explicit
-permission to depart from it. See DESIGN.md for actual visual decisions.
+Use **task** and **flow** consistently. Keep the owner’s palette direction and
+the compact charcoal and sage workbench developed in Phase 1. [Design](DESIGN.md)
 
 ## Evidence on Hand
 
@@ -58,14 +58,15 @@ performance benchmarks, or production-readiness claims may be invented.
 
 ## Accessibility & Inclusion
 
-Keyboard access, visible focus, readable contrast, reduced motion and forced-color
-fallbacks. Desktop authoring starts at 1100 CSS pixels; narrow screens retain a
-clear notice and export recovery, not a claim of mobile editing support.
+Keyboard access, visible focus, readable contrast, reduced motion and
+forced-color support. Preserve access to draft recovery below the desktop
+authoring threshold. The baseline uses 1100 CSS px.
 
 ## Confirmation
 
-Captured from repository contracts and the owner's approved 2026-10-30 lab plan.
-No new product positioning or platform was inferred from aesthetic experiments.
+The October 28–30 owner decisions established the authoring loop and workbench
+preferences. The owner approved the live rework on Orchestrator’s item 16
+after Phase 1 review.
 
 ## Phase 1 design foundation
 
@@ -84,15 +85,27 @@ search, configuration, wiring, save conflicts and run inspection. Changing
 the online field and running the newly saved revision changes the total
 from 21 to 23. The draft, saved revision and run record live in browser memory
 and reset on reload. The gallery simulates these interactions without writing
-project files or running project code. The library, canvas, inspector and
-execution details are future editor surfaces that can reuse the foundation.
-Phase 1 has independent review and signoff. The current editor redesign,
-runtime behavior, API changes and release work are outside its scope.
+project files or running project code. Phase 1 has its own review and signoff.
 
-Ordinary project Python, task discovery and editor/headless parity remain the
-product contracts for future editor work. Preserve handwritten edits and show
-the impact on other flows before an intentional change to shared source. A
-revision-linked last run is evidence of recorded execution. Authoring state
-and save status need their own labels. The editor baseline has known gaps in
-changed-graph source preservation and shared-source warnings. The gallery
-demonstrates the intended controls for those cases.
+## Live editor rework
+
+The owner approved applying the foundation to the real project, task library,
+canvas, inspector and run details. Common authoring should require no JSON.
+Authors should find a bound task, see its source and version or pin, enter a
+value, connect an upstream result to a named argument and choose a field.
+Pointer and keyboard actions must produce the same saved Python mapping.
+Interface hints name recognized, observed and unknown fields. Exact raw paths
+remain available for advanced use.
+
+The October owner decisions establish ordinary Python in the normal flow
+directories, equivalent headless execution, interfaces derived from the task,
+undo and redo, copy and paste, and concise structured failure inspection.
+Tasks remain usable without GUI-specific definitions. A run identifies the
+saved revision it executed. Browser recovery, the saved flow and the recorded
+run each have their own identity.
+
+For the live candidate, show the proposed change before writing source,
+preserve unrelated handwritten content, refuse shared-source or unsafe edits,
+and keep the draft on conflict. A layout-only save preserves Python and
+metadata bytes. The [live-editor criteria](DESIGN.md#live-editor-acceptance)
+define the workflow and evidence required before documenting it as implemented.

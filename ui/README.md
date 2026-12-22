@@ -1,10 +1,9 @@
 # Weavem visual flow editor
 
-> **Unreleased editor work.** This guide describes the integrated editor on the
-> `feat/editor-core-contracts` integration branch and its locally built candidates.
-> The prior `prototype/node-editor` remains preserved separately.
-> It is not part of the published `0.1.0a2`
-> wheel or the released user documentation.
+> **Unreleased editor work.** Usage below describes the editor baseline from
+> `feat/editor-core-contracts` carried into
+> `143334fd6cc92a1f12c6e88d291898e9ae5f628c`. The live-editor rework has its
+> own acceptance criteria and awaits verification on a runnable candidate.
 
 The editor is a local authoring surface for ordinary Weavem flows. It reads a
 project's task bindings and saved flow files, then saves the supported visual
@@ -88,13 +87,17 @@ is not a filesystem sandbox or a defense against a hostile local account.
 1. Open the printed editor URL. It connects to the selected project automatically
    and lists saved flows without opening or running one. Use **New flow** or
    **Open flow**; restored/imported drafts are retained, not silently replaced.
-2. Add bound tasks, supply literal JSON parameters, and connect explicit target
-   arguments. A task may occur more than once.
+2. Search the library by task name or ID, add bound tasks and select nodes
+   to enter arguments. Use the available parameter controls or the fallback
+   JSON field. Connect an upstream result to a named argument. A task may
+   occur more than once.
 3. Save the flow. The editor writes the ordinary Python flow and its metadata to
    `flows/<name>.py` and `flows/<name>.toml`; optional layout data goes to
-   `flows/<name>.layout.json` by default. Configured locations are explained below.
-4. Choose **Run flow**. The bridge rejects an outdated loaded revision before it
-   starts the normal loader.
+   `flows/<name>.layout.json` by default. For other locations see
+   [Choose flow locations](#choose-flow-locations).
+4. Reopen the saved flow and check the mapping. Choose **Run flow**. The
+   baseline can save a dirty graph before starting the run. The bridge rejects
+   an outdated loaded revision before it starts the normal loader.
 
 The editable subset is intentionally narrow: module-level Weavem task bindings,
 a bare `@flow`, sequential keyword task calls with JSON literals or earlier
@@ -154,10 +157,14 @@ boundaries.
   publish a task or flow. Browser autosave is local to the URL and browser, not
   a project backup or credential store.
 
-External edits to a loaded flow invalidate its revision. Reload it or save a new
-flow instead of overwriting the other change. While a run is active, graph edits
-are locked. Cancelling asks the worker process to stop; it cannot roll back a
-task's side effects.
+External edits to a loaded flow invalidate its revision. Preserve a draft
+with **Export draft** before explicitly reopening the flow from disk. Item 11
+confirmed stale-write refusal and observed that the old warning remained
+visible after reopen. In that same historical editor, a supported graph change
+could regenerate Python and metadata and affect a sibling flow backed by the
+same Python file. Keep edits in a private fixture when reviewing this baseline.
+While a run is active, graph editing is locked. Cancelling asks the worker
+process to stop. Task side effects can persist.
 
 ### Inspect the last run
 
@@ -259,8 +266,18 @@ covers compatibility and persistence details.
 
 ## Design boundary
 
-The [design contract](../DESIGN.md) records the approved interface and
-accessibility choices. The [project note](../docs/project/node-editor-prototype.md)
-records prototype history. Core editor data types live in `src/types.ts` and are
-independent of React Flow. An editor draft, executable graph, layout file, task
-manifest, and published flow release are separate formats with separate roles.
+Core editor data types live in `src/types.ts` and are independent of React Flow.
+An editor draft, executable graph, layout file, task manifest and published flow
+release have distinct roles. See the [design contract](../DESIGN.md) and
+[prototype history](../docs/project/node-editor-prototype.md).
+
+### Live candidate documentation status
+
+Before updating the walkthrough above, verify the installed or staged launcher
+and exact control names on the same candidate as the runtime evidence. Verify
+visual authoring without JSON for common tasks, the proposed file review and
+refusals, draft recovery, layout byte preservation, and run of the saved
+revision without an implicit save. Check the persisted run record and matching
+headless results with the same resolved pin. Confirm accessible selection and
+narrow-window draft recovery. Record the revision and remaining limits.
+[Live acceptance criteria](../DESIGN.md#live-editor-acceptance)

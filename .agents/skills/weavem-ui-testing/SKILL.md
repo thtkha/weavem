@@ -1,33 +1,28 @@
 ---
 name: weavem-ui-testing
-description: Plan, write, or run focused Weavem Phase 1 gallery verification. Use for executable interaction regressions, keyboard and pointer assertions, state matrices, screenshot capture, or verifying that sheets come from reproducible gallery states.
+description: Verify Weavem live-editor or Phase 1 gallery behavior. Use for executable interaction regressions, keyboard and pointer assertions, source and run evidence, or reproducible captures.
 ---
 
 # Weavem UI testing
 
-Read the repository-root [PRODUCT.md](../../../PRODUCT.md) and
-[DESIGN.md](../../../DESIGN.md) first. They own product and design decisions.
-If either is missing or describes an earlier phase, identify the gap and
-refer unresolved expectations to the Writer. Run independent checks against
-confirmed requirements and flag the remaining coverage.
+Read [PRODUCT.md](../../../PRODUCT.md) and [DESIGN.md](../../../DESIGN.md).
+Use the [live acceptance criteria](../../../DESIGN.md#live-editor-acceptance)
+or the [gallery signoff](../../../DESIGN.md#gallery-token-map-and-signoff)
+to choose the smallest check that proves the requested result.
 
-1. Confirm the gallery entry point, fixture and expected state. Use existing
-   local tooling and deterministic synthetic data. Gallery and sheet checks
-   require no editor bridge, execution of project tasks, or user data.
-2. Run the smallest check that proves the requested behavior. Use the
-   browser for real focus, keyboard and pointer input, scrolling and
-   overflow. Assert the visible outcome and, where relevant, accessible
-   name, focus return or announcement. Use a static check for token and
-   fixture wiring and record that evidence separately.
-3. Capture sheets from the interactive gallery using the same fixture
-   states and components. Record revision, scene, state, viewport and
-   browser with each capture so it can be reproduced. A screenshot records
-   appearance at capture time. Verify interaction through browser actions.
-4. Report commands or manual steps, assertions, pass/fail, evidence location
-   and gaps. If a browser or dependency is unavailable, record the skipped
-   expectation and the static evidence available. Use installed tools for
-   this workflow and keep artifacts in the agreed location.
-
-Phase 1 verification covers the gallery, its interaction contracts and its
-derived sheets. Editor or headless integration claims require separate
-evidence from their owning lanes.
+1. Pin the revision and fixture. For the gallery, drive the matching static
+   build and synthetic story. For the live editor, use a private fixture
+   project and the normal loopback launcher and Python loader. Record the
+   source, dependency pins, environment and starting revisions.
+2. Use real browser actions to verify keyboard and pointer behavior,
+   focus, selection, zoom, overflow and narrow-window recovery. Record the
+   state and viewport for each capture. Assert the visible outcome and, where
+   relevant, its accessible name, focus return or announcement.
+3. For live save and run claims, capture file bytes or hashes, the authoritative
+   saved revision, and the executed revision and run ID. Exercise refusal and
+   recovery, include shared and handwritten source where in scope, and compare
+   headless results from the same saved files and pins. Gallery checks verify
+   the synthetic model and rendered behavior.
+4. Report commands, assertions, outcomes, evidence location and untested
+   cases. Use the agreed private evidence directory and stop any fixture
+   bridge or child process started for verification.

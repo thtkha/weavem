@@ -1,6 +1,6 @@
 ---
 name: Weavem Phase 1 workbench
-description: Shared rules for the local component gallery and its visual reference sheets.
+description: Shared rules for the Phase 1 gallery and the unreleased live editor.
 colors:
   primary: "#90A96E"
   primary-hover: "#a8c08a"
@@ -133,21 +133,28 @@ components:
 
 ### Source of truth
 
-**Draft · 2026-12-22 · Phase 1 shared rules, local gallery and visual sheets.**
+**Active · 2026-12-22 · Phase 1 foundation and live-editor acceptance criteria.**
 This is Weavem’s authoritative design document. The structured tokens give the
-draft values and the prose gives their usage. The gallery CSS implements these
-rules, and the sheets capture the gallery. The older editor design appears as a
-dated reference at the end of this file.
+shared values and the prose gives their usage. The gallery CSS implements
+these rules, and the sheets capture the gallery. The historical editor design
+appears at the end of this file.
 
-The baseline is editor commit `68179af20c1ac901eea61b13b4f55c8411b58770`. This
-draft draws on the editor theme, the selected composition, the integrated
-acceptance, and later item 11 evidence. A reported four-task walkthrough
-completed and blocked a stale overwrite, but left the old error visible after
-reopen. It also exposed raw-path friction and a completed run with stale waiting
-copy. A separate changed-graph save regenerated supported handwritten Python
-and its sidecar, lost unrelated edits, and silently changed a sibling flow
-using the same source. Those editor issues remain open. The gallery simulates
-the intended experience using synthetic data.
+The gallery foundation and live-editor rework start from integration commit
+`143334fd6cc92a1f12c6e88d291898e9ae5f628c`. October 28–30 owner decisions
+establish ordinary Python and headless parity, matching wire and explicit
+connection actions, interface hints and visual field selection, undo and
+copy/paste, structured failures, and the workbench layout below.
+
+Item 11 tested the historical editor at
+`68179af20c1ac901eea61b13b4f55c8411b58770`. The real four-task walkthrough
+returned 23 and rejected a stale overwrite. It used a raw path, left the
+conflict visible after reopen, and showed waiting copy after the run completed.
+The separate graph-to-source review matched editor and headless results before
+and after a reconnect with the same native pin. The changed-graph save
+regenerated handwritten Python, stripped a TOML comment, and silently changed
+a sibling flow that shared the same source. A no-op graph save preserved source
+and metadata bytes. These observations establish regression cases for the
+candidate. The Phase 1 gallery remains a synthetic reference.
 [Editor theme](ui/src/theme.css) · [Design review](docs/project/impeccable-lab-design-review.md) · [Integrated editor acceptance](docs/project/core-editor-final-acceptance.md)
 
 ### Brand
@@ -160,12 +167,9 @@ restrained sage, and simple functional icons.
 ### Product goals
 
 Help authors find a task, understand its interface, compose mappings, check
-what is saved and inspect a run. Provide shared rules, interactive gallery
-examples and visual sheets captured from those examples. Phase 1 ends at
-those deliverables. Editor redesign, production save or run behavior, and
-release work are outside its scope. The gallery is ready for review when authors
-can complete the representative tasks with either pointer or keyboard, and
-read the same state and outcome in the gallery and sheets.
+what is saved and inspect a run. Phase 1 provides shared rules, synthetic
+interactive examples and visual sheets. The live editor applies those rules
+to a real project and must prove safe writes and unchanged headless semantics.
 [Product context](PRODUCT.md)
 
 ### Personas and jobs
@@ -251,12 +255,15 @@ online’s sales argument, saving a new revision and running it returns
 14 + 9 = 23. Retry uses the snapshot of the failed attempt even if a newer
 revision has since been saved.
 
-In a future editor, the library finds tasks, the canvas explains connections,
-the inspector resolves the selection and its arguments, and execution details
-identify a saved revision and its result. These regions should coexist.
-Arrange controls so that details and logs can be opened without hiding the
-selected wiring or final result. Treat this as a hierarchy for shared examples.
-Region dimensions and behavior for a future editor require their own evidence.
+In the live editor, name the connected project and the current flow beside
+the flow actions. Keep the searchable library and collapsible inspector on
+resizable sides of the canvas. Give each divider one visible boundary.
+Keep zoom and fit at the bottom left of the canvas and fullscreen at its
+top right. Place **Run** and **Cancel** at the right of the action bar,
+aligned with fullscreen and visually apart from editing actions. Pair run and
+cancel labels with meaningful icons. Keep execution details, the selected
+wiring and the final result available together. Use a slim scrollbar whose
+thumb and focus remain visible.
 
 ### Responsive behavior
 
@@ -267,6 +274,11 @@ and state together. Keep text, targets and focus affordances large enough to
 use. Confine necessary horizontal scrolling to wide data or graph regions,
 keep independent scrolling predictable, and keep focused controls in view.
 Gallery reflow is separate from the desktop editor’s authoring support policy.
+For the live workbench, use the baseline 1100 CSS px authoring boundary until
+a supported alternative is verified. Below it, show the width notice and a
+reachable **Export draft** action. Returning to the authoring view should
+preserve the project, working draft and selection. Check the recovery path
+at a narrow window and actual browser zoom.
 
 ## Elevation & Depth
 
@@ -321,9 +333,9 @@ readable and copyable.
 | Task search and rows | Search by task name or ID. Show identity, local or released source, resolved version and a pin when fixed. Keep version changes explicit. Save and run examples retain the selected pin. |
 | Connections | Show which source and field supply each destination argument. Drag from a handle or invoke **Connect** and choose a source, target and argument from labelled controls. Both routes use the same rules, input choices and final mapping. Expose reconnect and remove on the same connection row. Reject duplicates, cycles and invalid targets without changing existing mappings. Keep focus and the previous connection on cancellation or rejection. |
 | Field picker and inputs | Offer nested keys or indexes when known. Mark fields **Recognized** when supported by a declaration or static metadata, **Observed** when seen in a specific run, and **Unknown** when evidence is unavailable. Observed fields can vary between runs. When fields are unknown, keep the existing mapping visible and offer **Whole result** as an explicit choice wherever it can be attempted. It passes the complete output unchanged. The receiving input still validates the value it gets. A mapping change affects the draft until saved. Keep an optional labelled raw path disclosure for exact or unavailable fields, with inline validation and independent Apply/Cancel. Preserve literal and unknown inputs and apply defaults only when the author agrees. |
-| Save and source review | Keep **Draft** (including browser autosave), **Saved** (project source and revision) and **Last run** (executed saved revision and result) separately identifiable. Preserve handwritten code, comments, names, newline style and unchanged sidecar bytes. Prefer source-preserving patches. If a safe patch is unavailable, refuse or offer an explicit diff and confirmation for regeneration. Show every affected flow sharing the source before confirmation. Refuse ambiguous shared-source writes and keep the draft. |
-| Execution and results | Keep concise progress and failure next to the run action. Show the recorded revision, version and relevant result or error in read-only details. Older evidence stays labelled when the draft or saved revision changes. Offer retry with the intended saved revision visible. Cancelling an execution can leave side effects. |
-| Dialogs and disclosures | Use a named modal dialog for destructive replacement or a confirmed shared-source change. Start focus inside, keep the background inert, support Escape for safe cancellation and restore focus to the trigger. Keep field values and validation when a section is closed and reopened. |
+| Save and source review | Keep **Draft** (including browser autosave), **Saved** (project source and revision) and **Last run** (executed saved revision and result) separately identifiable. Preserve handwritten code, comments, names, encoding, newline style and unchanged sidecar bytes. Show proposed file changes and affected flows before a live source edit. For this live pass, shared source and unsafe edits are refused and the draft is kept. The gallery demonstrates a synthetic shared-source confirmation. |
+| Execution and results | Keep concise progress and failure next to the run action. Show the recorded revision, task version and relevant result or structured error in read-only details. Older evidence stays labelled when the draft or saved revision changes. If retry is offered, identify the revision it will use. Cancelling an execution can leave side effects. |
+| Dialogs and disclosures | Use a named modal dialog for destructive replacement and source-change review. Start focus inside, keep the background inert, support Escape for safe cancellation and restore focus to the trigger or a meaningful successor. Keep field values and validation when a section is closed and reopened. |
 
 ### Accessibility
 
@@ -337,7 +349,10 @@ selectors. Announce loading and recoveries through a polite status region,
 and urgent errors through an appropriate alert. Use labelled controls and
 described errors. Avoid moving focus for routine updates. Review reduced
 motion, focus visibility and return, zoom, forced colors and combined
-focus/selection states in the rendered gallery.
+focus/selection states on each rendered surface. Selecting a library task,
+node or connection should expose its selection programmatically and in the
+inspector. Selection remains visible when keyboard focus moves. A removed
+connection returns focus to a reachable control for the current selection.
 
 ### Interaction states
 
@@ -347,8 +362,8 @@ focus/selection states in the rendered gallery.
 | Empty or no match | Say what belongs in the region. Offer **Add task**, **Clear search** or another action that fits the cause. |
 | Invalid mapping or value | Identify the input and the accepted shape. Keep the draft and preceding valid mapping. |
 | Offline or failed save | Indicate whether the draft is still recoverable and whether disk writes occurred when known. Offer retry or export from a stable point. |
-| Stale or shared source | Keep the unsaved draft. Show changed source or affected flows, provide review/reopen, and confirm any deliberate replacement. Keep browser autosave distinct from project save. |
-| Simulated running, failed or completed | Name the current state and revision. Preserve prior evidence with its own label. Replace pending copy when final results or a failure arrive. |
+| Stale or shared source | Keep the unsaved draft. Show the changed source or affected flows and the available recovery. Reopen or compare only by explicit action. Clear resolved conflict feedback after a successful reopen. Keep browser autosave distinct from project save. |
+| Running, failed or completed | Name the current state and revision. Preserve prior evidence with its own label. Replace pending copy when final results or a failure arrive. Mark simulated execution in the gallery. |
 
 ## Do's and Don'ts
 
@@ -371,8 +386,59 @@ resets them on reload. It has no connection to the editor bridge. Its
 shared-source and conflict dialogs demonstrate recovery choices for
 synthetic snapshots. Real Python saves and headless execution belong to
 the editor and its loader. Keep gallery and sheets outside package runtime
-and release paths. The current editor’s React Flow renderer and theme are
-evidence for future adoption. Orchestrator owns the integration.
+and release paths. Apply the shared token roles through the editor theme, with
+the existing React Flow renderer and accessible native controls. Orchestrator
+owns integration.
+
+### Live editor acceptance
+
+These are requirements for a private candidate. Use a configured local
+project and its normal Python environment. Record the candidate commit,
+project fixture and expected results with the review.
+
+1. **Project and library.** Open a saved flow and keep its active name and
+   project visible. Discover actual bindings by name and ID, including a
+   local task and a pinned dependency. Show the source and selected version
+   or pin. Identify unavailable bindings and unresolved pins. Keep version
+   changes explicit and verify an unrelated edit retains the resolved pin.
+2. **Canvas and inspector.** Use a branching flow. Add a task, set an ordinary
+   argument and change a field visually. Compare drag and click/keyboard
+   connect, reconnect and remove. Confirm they show the same destination
+   argument and persist the same mapping. Check invalid targets, cancellation,
+   undo/redo and copy/paste. Keep recognized fields, observed fields with run
+   provenance, and unknown fields identifiable. Show the existing path when
+   no field is known. Offer **Whole result** wherever it can be attempted and
+   put raw paths behind an optional disclosure. Choosing common arguments
+   and fields requires no JSON.
+3. **Save and recover.** Review is read-only. Show the proposed file changes
+   and affected flow names before an allowed source write. Refuse shared
+   source and unsupported or ambiguous edits. An external edit or a changed
+   proposal invalidates the review and requires a fresh review before apply.
+   Verify refusal and cancellation leave the draft and disk intact.
+   Verify layout-only writes leave Python and TOML
+   byte-identical and a supported patch preserves unrelated code, names,
+   comments, encoding and line endings. On successful save, display the
+   returned project revision. Offer a way to export the dirty draft before
+   explicitly reopening after a conflict. Verify the expected disk mapping
+   and clear the resolved feedback.
+4. **Run and inspect.** Run the saved revision after reopen. When there are
+   unsaved edits, identify the saved revision that will run and keep the draft
+   intact. Show the run ID, executed revision, mappings, task results and
+   structured failure details where available. Completion replaces waiting
+   copy and keeps the graph and result reachable. Save a newer revision and
+   confirm the prior run record still describes the revision it executed.
+   Close the bridge and compare
+   outputs from the same saved source and resolved task pin through the CLI
+   and normal Python loader. Check that save and run leave the project
+   dependency store intact.
+5. **Access and recovery.** Check pointer and keyboard selection, focus return,
+   status announcements, reduced motion, forced colors and persistent
+   selection. Review 1280, 1440 and 1920 CSS px and long values. Verify that
+   narrow windows and zoom leave draft recovery reachable.
+
+Update the [unreleased editor guide](ui/README.md) after the candidate
+walkthrough. The [gallery signoff](#gallery-token-map-and-signoff) covers the
+synthetic states.
 
 ### Gallery token map and signoff
 
@@ -453,11 +519,11 @@ interaction need the rendered gallery review above.
 
 ## Open questions
 
-- [ ] Reviewer and Operator attach independent interaction and sheet evidence
-  to the integration build, including focus return, keyboard/pointer
-  equivalence, zoom, long labels, and overflow across the desktop widths.
-- [ ] Future editor owners verify source-preserving edits and shared-source
-  confirmation with real files. Track those findings separately from Phase 1.
+- [ ] Builder and Reviewer confirm live labels, selection/focus, mappings and
+  narrow-window recovery on the runnable candidate.
+- [ ] Operator verifies source review and refusal, byte preservation, pinned
+  execution and headless parity on that same candidate. Writer reconciles
+  current usage with the verified result before Orchestrator integrates it.
 
 ## Historical editor reference
 

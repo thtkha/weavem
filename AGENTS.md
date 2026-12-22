@@ -48,3 +48,18 @@ The integrated skills describe usage in `.agents/skills/README.md`, pin the
 external references in `.agents/skills/REFERENCES.md`, and document the opt-in
 Impeccable audit in
 `.agents/skills/weavem-ui-review/references/impeccable-audit.md`.
+
+## Live editor design work
+
+Apply the [product contract](PRODUCT.md#live-editor-rework) and [live
+acceptance criteria](DESIGN.md#live-editor-acceptance) to the real project
+workbench. Reuse the same four project skills for design, UX, review or
+testing. Match the deliverable to the route above. The Phase 1 gallery remains
+the synthetic reference and has its own acceptance evidence.
+
+Use the [unreleased editor guide](ui/README.md) for workflow status. Keep
+candidate checks tied to a real project, an exact Git revision and the normal
+Python loader. Verify visual authoring, source review and refusal, draft
+recovery, saved-revision runs and headless parity before updating user-facing
+instructions. Keep project fixtures, run records and captures in the agreed
+private evidence location. Orchestrator owns integration.
