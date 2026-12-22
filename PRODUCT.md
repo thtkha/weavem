@@ -66,3 +66,30 @@ clear notice and export recovery, not a claim of mobile editing support.
 
 Captured from repository contracts and the owner's approved 2026-10-30 lab plan.
 No new product positioning or platform was inferred from aesthetic experiments.
+
+## Phase 1 design foundation
+
+Phase 1 serves technically capable flow authors who prefer minimal coding,
+alongside the developers who provide their tasks. A flow author should be
+able to find the intended task and version, supply a value, connect a result
+to an argument, and understand what can be recovered, what is saved to the
+project, and what actually ran. A task author should be able to trace a result
+to the source revision and dependency pin and see which flows a source edit
+would affect.
+
+The deliverables are shared design rules in [DESIGN.md](DESIGN.md), a local
+interactive component gallery and visual sheets captured from the gallery.
+The gallery uses a synthetic sales forecast to demonstrate task search,
+configuration, wiring, save conflicts and run inspection. It simulates these
+interactions without running project code. The library, canvas, inspector and
+execution details are future editor surfaces that can reuse the foundation.
+Phase 1 has independent review and signoff. The current editor redesign,
+runtime behavior, API changes and release work are outside its scope.
+
+Ordinary project Python, task discovery and editor/headless parity remain the
+product contracts for future editor work. Preserve handwritten edits and show
+the impact on other flows before an intentional change to shared source. A
+revision-linked last run is evidence of recorded execution. Authoring state
+and save status need their own labels. The editor baseline has known gaps in
+changed-graph source preservation and shared-source warnings. The gallery
+demonstrates the intended controls for those cases.

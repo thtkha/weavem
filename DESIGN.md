@@ -1,4 +1,414 @@
 ---
+name: Weavem Phase 1 workbench
+description: Shared rules for the local component gallery and its visual reference sheets.
+colors:
+  primary: "#90A96E"
+  primary-hover: "#a8c08a"
+  on-primary: "#192112"
+  canvas: "#151816"
+  panel: "#1c201d"
+  surface: "#242925"
+  control: "#2b312c"
+  hover: "#353d36"
+  border: "#363d37"
+  control-border: "#707c71"
+  text: "#edf1eb"
+  muted: "#aeb9af"
+  selected: "#303d2b"
+  focus: "#c1e19a"
+  success: "#a5c988"
+  success-bg: "#263522"
+  info: "#a9bced"
+  info-bg: "#262e43"
+  warning: "#e4c589"
+  warning-bg: "#392f20"
+  danger: "#f0aaa2"
+  danger-bg: "#402925"
+  neutral: "#bac2c8"
+  neutral-bg: "#2c3336"
+typography:
+  caption:
+    fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 11px
+    lineHeight: 1.5
+  label:
+    fontFamily: "{typography.caption.fontFamily}"
+    fontSize: 12px
+    lineHeight: 1.5
+  body:
+    fontFamily: "{typography.caption.fontFamily}"
+    fontSize: 14px
+    lineHeight: 1.5
+  component-title:
+    fontFamily: "{typography.caption.fontFamily}"
+    fontSize: 16px
+    lineHeight: 1.15
+  section-title:
+    fontFamily: "{typography.caption.fontFamily}"
+    fontSize: 20px
+    lineHeight: 1.15
+  page-title:
+    fontFamily: "{typography.caption.fontFamily}"
+    fontSize: 32px
+    lineHeight: 1.15
+  code:
+    fontFamily: 'ui-monospace, "SFMono-Regular", Consolas, monospace'
+    fontSize: "{typography.label.fontSize}"
+    lineHeight: "{typography.label.lineHeight}"
+rounded:
+  control: 6px
+  panel: 10px
+  pill: 99px
+spacing:
+  space-1: 4px
+  space-2: 8px
+  space-3: 12px
+  space-4: 16px
+  space-5: 20px
+  space-6: 24px
+  space-8: 32px
+  space-10: 40px
+  space-12: 48px
+  control-height: 34px
+motion:
+  state-change:
+    duration: 140ms
+    timingFunction: ease-out
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control-height}"
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.control}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control-height}"
+  button-secondary-hover:
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.text}"
+  canvas:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.text}"
+  panel:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.panel}"
+  helper-text:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.muted}"
+  selected-row:
+    backgroundColor: "{colors.selected}"
+    textColor: "{colors.text}"
+  status-success:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.success}"
+  status-info:
+    backgroundColor: "{colors.info-bg}"
+    textColor: "{colors.info}"
+  status-warning:
+    backgroundColor: "{colors.warning-bg}"
+    textColor: "{colors.warning}"
+  status-danger:
+    backgroundColor: "{colors.danger-bg}"
+    textColor: "{colors.danger}"
+  status-neutral:
+    backgroundColor: "{colors.neutral-bg}"
+    textColor: "{colors.neutral}"
+---
+
+# Design
+
+## Overview
+
+### Source of truth
+
+**Draft · 2026-12-22 · Phase 1 shared rules, local gallery and visual sheets.**
+This is Weavem’s authoritative design document. The structured tokens give the
+draft values and the prose gives their usage. The gallery CSS implements these
+rules, and the sheets capture the gallery. The older editor design appears as a
+dated reference at the end of this file.
+
+The baseline is editor commit `68179af20c1ac901eea61b13b4f55c8411b58770`. This
+draft draws on the editor theme, the selected composition, the integrated
+acceptance, and later item 11 evidence. A reported four-task walkthrough
+completed and blocked a stale overwrite, but left the old error visible after
+reopen. It also exposed raw-path friction and a completed run with stale waiting
+copy. A separate changed-graph save regenerated supported handwritten Python
+and its sidecar, lost unrelated edits, and silently changed a sibling flow
+using the same source. Those editor issues remain open. The gallery simulates
+the intended experience using synthetic data.
+[Editor theme](ui/src/theme.css) · [Design review](docs/project/impeccable-lab-design-review.md) · [Integrated editor acceptance](docs/project/core-editor-final-acceptance.md)
+
+### Brand
+
+A calm, precise desktop workbench for sustained technical work. Build trust
+through legible information, visible provenance, compact rows and predictable
+controls. Let task, field and revision data lead. Use neutral charcoal layers,
+restrained sage, and simple functional icons.
+
+### Product goals
+
+Help authors find a task, understand its interface, compose mappings, check
+what is saved and inspect a run. Provide shared rules, interactive gallery
+examples and visual sheets captured from those examples. Phase 1 ends at
+those deliverables. Editor redesign, production save or run behavior, and
+release work are outside its scope. The gallery is ready for review when authors
+can complete the representative tasks with either pointer or keyboard, and
+read the same state and outcome in the gallery and sheets.
+[Product context](PRODUCT.md)
+
+### Personas and jobs
+
+- A technically capable flow author who prefers minimal coding can find a
+  known task by name or ID, set an argument, connect an upstream result, and
+  tell whether the working draft differs from the saved flow or last run.
+- A task author or maintainer can inspect task identity, source, version and
+  pin, diagnose a failed mapping, and protect handwritten Python and shared
+  source when reviewing a change.
+- A contributor can locate a reusable component, try its states from the
+  keyboard, and match the rendered result to the visual reference.
+
+### Design principles
+
+Use one task and flow vocabulary. Reveal the next decision in context, with
+advanced details one step away. Keep authoring state and run evidence
+traceable to the file, task version and source revision they describe.
+Preserve the user’s work when validation, an external edit or a run fails.
+
+### Visual language
+
+Use alignment and tone to make dense information legible. Reserve stronger
+contrast for actions, focus and state transitions where users need to act.
+
+## Colors
+
+Use canvas for the work area, panel for adjacent tools, surface for contained
+records, and control for interactive fields. The quiet `border` divides
+regions. Use `control-border` where the boundary identifies an interactive
+control. Use `primary` for the strongest action in a group and as a selected
+outline or indicator. Pair `selected` fill with a visible indicator and
+programmatic state. Use `focus` as a distinct, unobscured keyboard ring that
+can coexist with selection. Pair filled primary controls with `on-primary`.
+
+Use semantic foreground/background pairs with text and a recognizable icon
+or shape. Success indicates a completed operation, info indicates progress or
+observed evidence, warning indicates review or conflict, danger indicates
+failure or destructive intent, and neutral covers idle, unknown, skipped or
+read-only states. Each label names the actual state. Keep local/released source
+and version pins visible as text. Use semantic color sparingly around them.
+
+## Typography
+
+Use the UI sans stack with local fallbacks. Reserve monospace for exact task
+IDs, paths, revisions, field names and values. Use 11 px for secondary
+metadata, 12 px for compact labels and code, and 14 px for reading and recovery
+copy. Use 16 px for component titles, 20 px for section titles and 32 px for
+the gallery page title. Prefer normal case, clear weights and steady line
+height. Allow long technical values to wrap, or provide an accessible way to
+read and copy the full value.
+
+## Layout
+
+Use the 4 px spacing cadence. Align labels, values and actions across compact
+rows. Use spacing and short headings to group tools, with the primary action
+at the decision it affects. Keep progress and recovery near the action.
+Reserve visual weight for the selected item, its inputs, and the working
+state. Use flat, scannable rows for search and results.
+
+### Information architecture
+
+The gallery groups Foundations, Controls, Workflow, Density and Feedback.
+Each group has a **Sheet** story for capture. Keep isolated component states
+and a bounded workflow example easy to find. The sample is synthetic
+`sales_forecast`, with online 14 plus retail 9 yielding total 23.
+
+In a future editor, the library finds tasks, the canvas explains connections,
+the inspector resolves the selection and its arguments, and execution details
+identify a saved revision and its result. These regions should coexist.
+Arrange controls so that details and logs can be opened without hiding the
+selected wiring or final result. Treat this as a hierarchy for shared examples.
+Region dimensions and behavior for a future editor require their own evidence.
+
+### Responsive behavior
+
+Review at 1280, 1440 and 1920 CSS px, with additional checks for browser zoom,
+long labels and narrower windows. At constrained widths wrap or stack gallery
+sections and move secondary actions to a labelled menu. Keep the primary action
+and state together. Keep text, targets and focus affordances large enough to
+use. Confine necessary horizontal scrolling to wide data or graph regions,
+keep independent scrolling predictable, and keep focused controls in view.
+Gallery reflow is separate from the desktop editor’s authoring support policy.
+
+## Elevation & Depth
+
+Use tonal layering and quiet rules for structure. A dialog or menu can use a
+backdrop or restrained shadow to show that it sits above a panel. Use a single
+clear boundary for ordinary panels. Keep inactive structure quiet enough for
+selected items, focus, errors and current progress to stand out.
+
+## Shapes
+
+Match control corners across buttons, inputs and selectors. Reserve the panel
+radius for contained groups and the pill shape for short status or selection
+labels. Use consistent stroke weights and visible hit areas. Label interactive
+icons, and pair semantic icons with text. Keep illustrations and ornament out
+of workflows and sheets.
+
+## Motion & Micro-interaction
+
+Use quick local changes for hover, selection and feedback. Keep focus rings and
+drag previews immediate. Preserve graph geometry, panel widths and scroll
+position as state changes. A wire follows the pointer during a drag and shows
+valid targets through color plus another cue. An explicit Connect action
+shows the same eligibility and preview. Use an immediate state change under
+reduced motion. Keep progress readable as text and avoid decorative loops.
+
+## Voice & Content Strategy
+
+### Content voice
+
+Write calm, precise, sentence-case labels with verbs that name the result,
+such as **Add task**, **Connect**, **Save flow**, **Reopen saved flow** and
+**Retry run**. Use **task**, **flow**, **argument**, **field**, **draft**,
+**saved flow**, **last run** and **pin** consistently. Keep messages close
+to the affected control. Include the affected item, what happened, and the
+next available action. For example, “This source changed on disk. Your draft
+is kept. Reopen the saved flow to compare.” Clear the conflict message after
+successful recovery and announce the result once. Label fixtures and runs in
+the gallery as simulated.
+
+## Components
+
+Use native buttons, fields, selectors, disclosure controls, dialogs and tables
+where their semantics fit. Keep control height and label alignment consistent.
+Use one primary action per decision group, outlined secondary controls, and
+quiet buttons for low-priority actions. Show hover, focus, pressed, selected,
+disabled and read-only states as applicable. Show a short visible reason for
+unavailable actions. Disabled actions are unavailable. Read-only data remains
+readable and copyable.
+
+| Example | Shared behavior |
+| --- | --- |
+| Task search and rows | Search by task name or ID. Show identity, local or released source, resolved version and a pin when fixed. Keep version changes explicit. Save and run examples retain the selected pin. |
+| Connections | Show which source and field supply each destination argument. Drag from a handle or invoke **Connect** and choose a source, target and argument from labelled controls. Both routes use the same rules, input choices and final mapping. Expose reconnect and remove on the same connection row. Reject duplicates, cycles and invalid targets without changing existing mappings. Keep focus and the previous connection on cancellation or rejection. |
+| Field picker and inputs | Offer **Whole result** and known nested keys or indexes. Mark fields **Recognized** when supported by a declaration or static metadata, **Observed** when seen in a specific run, and **Unknown** when evidence is unavailable. Observed fields can vary between runs. Keep a labelled optional raw path disclosure for exact or unavailable fields, with inline validation and independent Apply/Cancel. Preserve literal and unknown inputs without silently applying defaults or invalid edits. |
+| Save and source review | Keep **Draft** (including browser autosave), **Saved** (project source and revision) and **Last run** (executed saved revision and result) separately identifiable. Preserve handwritten code, comments, names, newline style and unchanged sidecar bytes. Prefer source-preserving patches. If a safe patch is unavailable, refuse or offer an explicit diff and confirmation for regeneration. Show every affected flow sharing the source before confirmation. Refuse ambiguous shared-source writes and keep the draft. |
+| Execution and results | Keep concise progress and failure next to the run action. Show the recorded revision, version and relevant result or error in read-only details. Older evidence stays labelled when the draft or saved revision changes. Offer retry with the intended saved revision visible. Cancelling an execution can leave side effects. |
+| Dialogs and disclosures | Use a named modal dialog for destructive replacement or a confirmed shared-source change. Start focus inside, keep the background inert, support Escape for safe cancellation and restore focus to the trigger. Keep field values and validation when a section is closed and reopened. |
+
+### Accessibility
+
+Target WCAG 2.2 AA in review. Check 4.5:1 for ordinary text, 3:1 for large
+text and 3:1 for meaningful non-text boundaries against their adjacent layers.
+Ensure keyboard controls, readable labels, a predictable tab order and a
+visible focus indicator in standard and forced colors. Keep controls at least
+24 × 24 CSS px or provide WCAG-compliant target spacing. Expand small graph
+handle hit areas and provide the same actions through labelled buttons and
+selectors. Announce loading and recoveries through a polite status region,
+and urgent errors through an appropriate alert. Use labelled controls and
+described errors. Avoid moving focus for routine updates. Review reduced
+motion, focus visibility and return, zoom, forced colors and combined
+focus/selection states in the rendered gallery.
+
+### Interaction states
+
+| State | Expected response |
+| --- | --- |
+| Loading or slow | Keep current content when available and show what is loading. Keep source, draft and selection visible. |
+| Empty or no match | Say what belongs in the region. Offer **Add task**, **Clear search** or another action that fits the cause. |
+| Invalid mapping or value | Identify the input and the accepted shape. Keep the draft and preceding valid mapping. |
+| Offline or failed save | Indicate whether the draft is still recoverable and whether disk writes occurred when known. Offer retry or export from a stable point. |
+| Stale or shared source | Keep the unsaved draft. Show changed source or affected flows, provide review/reopen, and confirm any deliberate replacement. Keep browser autosave distinct from project save. |
+| Simulated running, failed or completed | Name the current state and revision. Preserve prior evidence with its own label. Replace pending copy when final results or a failure arrive. |
+
+## Do's and Don'ts
+
+- Reuse shared token roles and native interaction patterns. Keep sage limited
+  to priority and selection, with a separate visible focus treatment.
+- Give graph actions a pointer and a keyboard path. Keep technical values
+  inspectable and editable where allowed, with code-shaped inputs optional
+  for common jobs.
+- Protect drafts and ordinary Python. Keep source, version, revision and
+  execution state visible wherever they affect a decision.
+- Keep sample status, screenshots and review claims tied to the exact surface
+  they describe. Gallery interactions demonstrate the design. Editor behavior
+  needs separate testing against real files and the normal loader.
+
+## Implementation constraints
+
+The local Storybook package is a standalone, development-only reference.
+Use synthetic data and component-local interactions. The gallery has no
+connection to the editor bridge. Keep gallery and sheets outside package
+runtime and release paths. The current editor’s React Flow renderer and its
+theme are evidence for future adoption. Orchestrator owns the integration.
+
+### Gallery token map and signoff
+
+The mapping below was checked against Builder’s provisional
+`design-system/src/tokens.css`. Check the committed stylesheet and rendered
+stories before signoff. The older editor palette in the appendix applies
+only as historical evidence.
+
+| Document token | Gallery CSS |
+| --- | --- |
+| `colors.primary`, `primary-hover`, `on-primary` | `--color-accent`, `--color-accent-hover`, `--color-on-accent` |
+| Remaining `colors.<role>` | `--color-<role>`, including foreground and `-bg` pairs |
+| `typography.*.fontFamily` | `--font-ui` for the six UI styles, `--font-mono` for code |
+| `typography.{caption,label,body,component-title,section-title,page-title}.fontSize` | `--text-xs`, `--text-sm`, `--text-base`, `--text-lg`, `--text-xl`, `--text-title` in order. Code shares `--text-sm`. |
+| `typography.*.lineHeight` | `--line-normal` for caption, label, body and code. `--line-tight` for titles. |
+| `spacing.space-<n>`, `rounded.<role>` | `--space-<n>`, `--radius-<role>` |
+| `spacing.control-height` (shared by both buttons) | `--control-height` |
+| `motion.state-change.duration`, `timingFunction` | `--motion-fast`, `--motion-ease`. Reduced motion overrides duration to `0ms`. |
+
+1. Select the integration revision and record the docs commit, gallery commit
+   and static build identity. Lint `DESIGN.md` against the Google Labs format.
+   Resolve aliases and compare each mapped value with the committed CSS, using
+   normalized units, hex and font lists. Inspect each CSS variable’s use in
+   components and reconcile missing, extra semantic or duplicated literal
+   values. Derive component colors and radii from mapped primitives.
+2. In the actual stories, verify computed styles for controls, semantic pairs,
+   selected and focus states, type roles, dimensions and reduced motion.
+   Check contrast, keyboard and pointer equivalence, errors and responsive
+   density against the same revision. Record the observed results.
+3. Build the gallery and capture its five `Reference/*` **Sheet** stories
+   from the Storybook index at 1280, 1440 and 1920 CSS px. Verify fonts, assets,
+   overflow and full content capture. Record browser, viewports, gallery SHA
+   and sheet checksums. Rebuild and recapture when token or story changes
+   change the visuals.
+
+**Draft verification.** The token declaration check matched 49 CSS custom
+properties and the reduced-motion override against the provisional stylesheet.
+The Google Labs linter reported zero errors and three warnings for the
+structural border, control border and focus colors, whose usage is specified
+in prose. Run it with
+`npx @google/design.md@0.5.0 lint DESIGN.md --format json` using an
+approved local tool or package cache. Its component color checks cover text
+and backgrounds. Structural borders, control boundaries, focus rings and
+interaction need the rendered gallery review above.
+[Google Labs DESIGN.md format specification](https://github.com/google-labs-code/design.md/blob/326ec860e51fce0241ce4d750df0fe880a374759/docs/spec.md)
+
+## Open questions
+
+- [ ] Builder and Writer confirm the final committed CSS and component mapping.
+  Token values and CSS names in this draft are provisional until that check.
+- [ ] Reviewer and Operator attach actual interaction and sheet evidence to
+  the same gallery revision. End-to-end gallery alignment is pending.
+- [ ] Future editor owners verify source-preserving edits and shared-source
+  confirmation with real files. Track those findings separately from Phase 1.
+
+## Historical editor reference
+
+The prior design at the pinned editor commit is retained below. Its former
+token block is a read-only snapshot and its prose records the 2026-10-30
+Expressive editor decisions. Its values, branch status and implementation claims
+describe that earlier work.
+
+```text
 name: Weavem selected Expressive workbench
 description: Expressive composition with owner-approved sage and olive palette
 colors:
@@ -46,23 +456,23 @@ rounded:
 spacing:
   base: "4px"
   group: "8px"
----
+```
 
-# Design — selected Expressive composition
+### Design — selected Expressive composition
 
-## Colors
+### Colors
 
 Extracted theme tokens appear in the frontmatter; `ui/src/theme.css` remains
 the executable source. This experiment preserves canvas, panel, accent and text
 colors, strengthening control boundaries and tokenizing execution states.
 
-## Typography
+### Typography
 
 System UI sans-serif with monospace reserved for identifiers/code. Functional
 metadata has an 11px floor; explanatory help uses 12px. These are practical
 legibility changes, not a claim of WCAG conformance.
 
-## Source of truth
+### Source of truth
 
 Status: Owner-selected composition and palette · 2026-10-30 · Surface: local node editor.
 Branch: `experiment/impeccable-expressive`; based on practical checkpoint `d193682`.
@@ -79,13 +489,13 @@ visual authority. The comparison brief is recorded in
 [the lab design review](docs/project/impeccable-lab-design-review.md).
 This is a prototype design contract, not a new supported Python feature.
 
-## Brand
+### Brand
 
 A precise, calm engineering workbench. Trust comes from visible task identity,
 version, provenance, local state, and honest prototype labels. Avoid gradients,
 glass panels, decorative charts, fake execution status, and invented task types.
 
-## Product goals
+### Product goals
 
 Prove that people can find tasks, compose a flow, inspect its metadata, and
 save ordinary Python in the project's existing `flows/` directory. Python is
@@ -98,14 +508,14 @@ confirmation dialog. Success is save/run/reopen parity without the UI, explicit
 argument wiring, observable execution, and no silent data replacement. Publication, accounts,
 and remote execution remain outside this prototype.
 
-## Personas and jobs
+### Personas and jobs
 
 Flow authors and data-oriented users exploring visual composition. Framework
 maintainers evaluate the metadata/editor boundary. Desktop browsers are primary;
 no Python installation is required to open the non-executable demo UI. Running
 real tasks requires the project's supported Python environment.
 
-## Information architecture
+### Information architecture
 
 One workbench: top application/draft toolbar; left searchable task library;
 central graph canvas; right node inspector; bottom lightweight state/graph summary.
@@ -115,7 +525,7 @@ New/import/open/export and project-connection actions are explicit. Run/cancel,
 per-node statuses, result previews, and logs expose actual execution. Owner-facing prototype records stay
 separate from the released application-user manual.
 
-## Design principles
+### Design principles
 
 One task vocabulary, another authoring surface. React Flow owns presentation,
 never Weavem execution. Node instances reference task records; duplicate instances
@@ -124,7 +534,7 @@ whole upstream result or an explicit nested-field path; task descriptions are no
 Published provenance is metadata, not a claim of verified bytes or trusted code.
 Preserve current work when input is invalid; confirm before replacing a draft.
 
-## Visual language
+### Visual language
 
 Deep olive canvas (#0c0f09), dark olive panels (#080a06), task surfaces
 (#212818), and control surfaces (#262e1b). Text is off-white (#edf1e7),
@@ -147,7 +557,7 @@ runs tasks, edits drafts, or signals real execution. Unsupported/reduced-motion
 paths show the same sample instantly. Native dialog handles Escape, background
 inertness, and focus; closing returns to the Motion lab trigger.
 
-### Scrollbars
+#### Scrollbars
 
 Native scrolling uses a slim, rounded olive thumb (`#5e704a`) on a transparent
 track, brightening to sage (`#90a96e`) on thumb hover/drag where supported.
@@ -162,7 +572,7 @@ wheel/keyboard/thumb scrolling, narrow panels, and forced-colors fallback.
 requires resetting standard scrollbar properties to `auto` when using the
 pseudo-element styling path. Platform overlay/autohide preferences still apply.
 
-## Components
+### Components
 
 Task library/search/provenance filters, metadata-driven task node with generic
 handles, graph controls/minimap, draft toolbar/status, node inspector, JSON
@@ -190,7 +600,7 @@ every card.
 Execution controls and status labels reuse the same components with the candidate
 sage/olive palette; semantic status labels remain unchanged.
 
-### Inspector comparison: collapsible sections
+#### Inspector comparison: collapsible sections
 
 The collapsible inspector variant gives each selected task a compact identity
 header followed by Parameters, Connections, Result (when execution data exists),
@@ -207,7 +617,7 @@ argument-mapping control; they do not repeat the same mapping as decorative
 text. Section headings use 14px, field labels and controls 12px, helper
 metadata 11px, and the established 8/12/16px spacing rhythm.
 
-### Styling and component boundaries
+#### Styling and component boundaries
 
 Preserve the approved appearance while migrating incrementally. `ui/src/theme.css`
 is the semantic palette, typography, spacing, and radius source for both Tailwind
@@ -232,7 +642,7 @@ responsive rules and 6px native scrollbars. Metadata/raw-JSON and browser
 scrollbar fallbacks remain intentional compatibility paths. Tailwind is a build
 dependency, not a runtime service: static output and the local bridge are unchanged.
 
-## Accessibility
+### Accessibility
 
 Aim for WCAG 2.2 AA patterns without claiming an audited conformance level.
 Use semantic buttons/labels, visible focus, readable contrast, and live status
@@ -240,7 +650,7 @@ messages. Keep React Flow keyboard accessibility enabled. Provide button-based
 node creation and inspector-based connection/deletion, not drag-only workflows.
 Respect reduced-motion preferences; never communicate provenance by color alone.
 
-## Responsive behavior
+### Responsive behavior
 
 Full three-panel editing at desktop widths of 1100px and above. Panel widths clamp
 to 220–480px (library) and 260–560px (inspector), preserving a 430px canvas.
@@ -248,7 +658,7 @@ Below that,
 show a clear desktop-workbench notice instead of compressed, unusable controls;
 leave an export/recovery action available. No touch-first editor promise.
 
-## Interaction states
+### Interaction states
 
 Demo/empty/restored drafts are distinct. Invalid imports leave current work
 unchanged. Catalog replacement starts a new draft after confirmation. Import
@@ -260,7 +670,7 @@ saved source revision. Native preparation is automatic. Reload can reconnect to
 the same backend's active run. Observed task states follow actual Python/Prefect
 execution; the UI must not change retry, failure, or orchestration semantics.
 
-## Draft parameters
+### Draft parameters
 
 Use guided fields when the connected project supplies static source-signature or
 metadata hints. Show defaults without silently applying them; keep JSON editing
@@ -270,14 +680,14 @@ share the same draft edges. Invalid or unapplied edits must not silently run.
 Hints are suggestions, not runtime type enforcement; inspecting source never
 imports or executes task code.
 
-## Content voice
+### Content voice
 
 Use tasks, flows, drafts, catalog, local, released, and prototype. Never capabilities.
 Say what is known: descriptive metadata, argument mapping, browser autosave,
 and actual run state. Do not label editor output published or sandboxed. Synthetic
 demo tasks cannot run, and imported paths do not grant filesystem access.
 
-## Implementation constraints
+### Implementation constraints
 
 React + TypeScript + Vite + @xyflow/react, Tailwind CSS via its Vite plugin, and
 an npm lockfile; no new state, component-library, or backend framework. Weavem owns a versioned JSON-safe draft
@@ -293,14 +703,14 @@ Keep task/flow artifact manifests, dependencies, package version and releases
 unchanged. The versioned execution graph is distinct from the layout draft and
 from a published flow. Draft schema 1 remains readable; unmapped wires cannot run.
 
-## Open questions
+### Open questions
 
 Typed ports, credentials management, parallel execution,
 loops, nested flows, scheduling, collaboration, publication, and production
 deployment remain deferred. Execution is trusted local code, not a sandbox;
 cancellation cannot undo side effects.
 
-## Editor experience extension
+### Editor experience extension
 
 Task authors own Python behavior and ordinary interfaces; the editor owns control
 presentation. Declared and observed output structures are labelled separately.
@@ -318,7 +728,7 @@ Toolbar controls share sizing and typography, with execution anchored to the
 canvas boundary and secondary actions accessible through More when constrained.
 
 
-## Selected palette and alignment verification
+### Selected palette and alignment verification
 
 The selected variant keeps the Expressive 16px task titles, 14px section titles,
 12px prose/controls and 11px metadata rather than reverting to the practical
