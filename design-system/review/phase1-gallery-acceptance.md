@@ -83,9 +83,9 @@ The final result exposes online **14**, retail **9**, and total **23**. The earl
 ### W6 · Browser draft, saved flow and last run
 
 - **Setup** — Workflow with no run recorded, then a completed run.
-- **Steps** — Edit the draft and inspect its browser-local status. Save the corrected mapping and reopen it. Start a simulated run, inspect its four task results and last-run identity. Edit the draft again without saving, then save a new revision without running it. Compare all three views after each step. Reload the frame to exercise any stated browser persistence.
-- **Pass** — No-run state is explicit. Browser draft edits and saved flow changes have separate status and identity. The saved flow reopens with the corrected mapping. Last run displays **14 + 9 = 23**, the executed mapping and its saved revision. Draft edits and a later save leave that historical result attached to the executed revision. Any reset on reload is described accurately as fixture behavior. Ended progress clears and run details leave the graph readable.
-- **Retain** — Draft/saved/last-run states before and after Save and Run, executed mapping and IDs, browser reload behavior, and final task results.
+- **Steps** — Open the saved `sales_forecast` with `previous_online → Forecast online.sales`. Change it to `online → Forecast online.sales` through the visual chooser and save. Use the gallery's saved-flow reopen action and verify the mapping survives. Run that saved revision and record the run identity, executed revision, four task results and executed field mapping in **Last run**. In the draft, change the online mapping back to `previous_online`. Reopen **Last run** and compare its mapping and revision with the edited draft. Save the changed draft as a new revision without running, then inspect **Last run** again. Reload the frame separately to exercise any stated browser persistence.
+- **Pass** — No-run state is explicit. Browser draft edits and saved flow changes have separate status and identity. Reopen loads the saved `online → Forecast online.sales` mapping. Last run displays **14 + 9 = 23** with the run identity and executed revision. The recorded mapping still reads `online → Forecast online.sales` after the draft and later saved revision show `previous_online → Forecast online.sales`. Any reset on reload is described accurately as fixture behavior. Ended progress clears and run details leave the graph readable.
+- **Retain** — Corrected mapping after saved-flow reopen, IDs and four task results for the completed run, and the same executed-mapping view after changing the draft and after saving the later revision. Include browser reload behavior.
 
 ### D1 · Desktop density and empty states
 
@@ -101,6 +101,21 @@ Reference criteria for F1, C1 and W2 include use of color, text and non-text con
 - **Impeccable critique.** Make the visual and usability assessment before reading detector output. Walk the task path as a technical user, a keyboard-dependent user and a user recovering from a failed save. Check hierarchy, recognition of state, error prevention and recovery, type legibility, control density, and the need for coding. Record specific issues and their story/controls, severity, impact and fix. If a local detector is available without global setup, run it against the isolated gallery markup and retain JSON and tool version. Mark a single-reviewer heuristic pass as such. Record detector or full-workflow gaps separately.
 - **Vercel review.** Apply the read-only local source and browser checklist for accessible control names, native semantics, focus return, drag alternatives, inline validation, announcements, reduced motion and long content. Record the source location and story ID for each finding. A locally available accessibility scan supplements the manual pass. [Vercel Web Interface Guidelines](https://vercel.com/design/guidelines)
 - **Automated smoke.** Run the gallery's documented local checks from its package and retain commands, versions, exit codes and test counts. Prefer existing Storybook interaction/browser tests for the four edges, mapping, result, retries and conflict retention. Check the static story index for all five IDs, and check the loaded stories for page errors and unexpected project-service traffic. Keep automated and manual verdicts independent.
+
+### Focus and incomplete-save regression check
+
+Run [phase1-regressions.mjs](phase1-regressions.mjs) with Node 24 and the existing Playwright verification tooling. The artifact root must contain `revision.txt` with the full gallery commit first, `static-sha256.txt` in `sha256sum` format with paths relative to `storybook-static/`, and the static directory. Pass a new evidence directory whose private parent already exists. The runner serves verified bytes on an automatically selected loopback port and closes the browser and server when it finishes.
+
+```bash
+WEAVEM_REVIEW_PLAYWRIGHT=/absolute/path/to/verification/node_modules/playwright/index.mjs \
+WEAVEM_REVIEW_BROWSER=/absolute/path/to/chrome-headless-shell \
+node design-system/review/phase1-regressions.mjs \
+  /absolute/path/to/pinned-artifact FULL_GALLERY_COMMIT /private/review/new-run
+```
+
+The browser override is optional when the Playwright-managed Chromium is installed. The runner drives the Controls confirmation and Workflow using their visible roles and labels. Intentional changes to those controls may require updating the locators. Each case records assertions, observed values and capture filenames in `results.json`. Exit 0 means all three pass, exit 1 means a behavioral assertion failed, and exit 2 means a build, tooling or interaction setup error. Check the recorded browser and commit before comparing runs.
+
+On frozen gallery `5a1c2d78f1c3b33d536c4a70ab25c85226847083`, removal leaves focus on the document body when the trigger disappears, Run leaves focus there during progress and after completion, and incomplete Save replaces the runnable snapshot. The test also checks that the incomplete mapping stays editable and that correcting it restores a runnable saved revision and result **23**.
 
 ## Evidence and gate
 
