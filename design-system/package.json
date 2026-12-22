@@ -1,0 +1,25 @@
+{
+  "name": "@weavem/design-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": "^24.0.0" },
+  "scripts": {
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --no-open --disable-telemetry",
+    "build-storybook": "storybook build --disable-telemetry",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "10.6.11",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "lucide-react": "0.577.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.11",
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
+  }
+}
