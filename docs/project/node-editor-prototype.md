@@ -32,7 +32,7 @@ interaction scenarios; the native smoke uses the real backend. Remote CI and
 fresh-machine/cross-browser certification were not performed. No new dependency,
 release, tag, or publication is included.
 
-See the [editor experience guide](../../ui/README.md#editor-experience-branch)
+See the [editor experience guide](../../ui/README.md)
 for controls, field-path syntax, error API, privacy, and preview limits.
 
 ## Current direction — Python-backed local authoring
