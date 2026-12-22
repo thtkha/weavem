@@ -9,13 +9,13 @@ or releasing the framework, open the [maintainer documentation](../maintainers/i
 
 ## Current orientation
 
-The user manual covers the existing **0.1.0a2** headless alpha. Public distribution
-is being prepared without rebuilding its original wheel or moving its tag.
-The experimental editor and newer core-contract branches are not part of this
-release. The [package metadata](../../pyproject.toml)
-is the source of truth for the checkout's version and declared dependencies;
-the [release](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2) records its
-published assets.
+The [published 0.1.0a2 alpha](https://pypi.org/project/weavem/0.1.0a2/) uses the
+original [GitHub wheel](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2).
+The [local 0.1.0a3 candidate](../maintainers/releasing.md#010a3-local-candidate)
+corrects the compiler dependency to `ziglang==0.17.0.post0`. Both cover the
+headless framework and exclude the experimental editor and later core work.
+See the [package metadata](../../pyproject.toml) for the checkout's version and
+declared dependencies.
 
 The framework is local-first: editable development is separate from immutable
 task/flow publication, and an extracted filesystem store is sufficient for reuse.

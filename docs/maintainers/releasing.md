@@ -1,4 +1,54 @@
-# Promote the original Weavem 0.1.0a2 wheel to public PyPI
+# Weavem release notes and PyPI promotion
+
+## 0.1.0a3 local candidate
+
+This headless alpha corrects the managed compiler dependency. The Zig
+maintainers [yanked `0.17.0`](https://pypi.org/project/ziglang/0.17.0/) after
+a partial upload. An exact a2 install can still succeed with a warning. The
+candidate pins [`ziglang==0.17.0.post0`](https://pypi.org/project/ziglang/0.17.0.post0/)
+in package metadata and checks the same version during the native probe.
+It excludes the experimental editor and later core changes. Preserve the a2
+tag, wheel and checksums.
+
+Follow the [local wheel instructions](../users/getting-started.md#test-the-local-010a3-candidate)
+in a clean environment. Confirm the installed versions and run
+`python -m pip check` and `weavem doctor`, then run the
+[installed-wheel documentation check](index.md#maintain-the-user-documentation).
+The check hides the author project and runs the pinned flow and compiled task
+from the consumer's copied store.
+
+### Promotion after verification
+
+A push to `main` runs **Verify Weavem**. A successful verification does not
+publish the wheel. For an approved release, manually dispatch
+`publish-pypi.yml` on `main`. Supply all four required **string** inputs from
+the same successful **Verify Weavem** push run.
+
+| Input | Value from the verification run |
+| --- | --- |
+| `run_id` | GitHub Actions run ID of the successful verification |
+| `source_sha` | Full commit SHA checked by that run |
+| `artifact_id` | ID of the artifact containing the verified wheel |
+| `wheel_sha256` | SHA-256 of the wheel file inside the artifact |
+
+Stop if any value is missing or belongs to a different run, commit or wheel.
+Keep the protected `pypi` environment approval in place. Promote the exact
+verified bytes without rebuilding. Before announcing availability, compare
+the PyPI wheel digest with `wheel_sha256` and verify a clean public install.
+
+## 0.1.0a2 published on PyPI
+
+[PyPI records the original wheel](https://pypi.org/project/weavem/0.1.0a2/#files)
+as uploaded on 2026-12-07 with SHA-256
+`518877f1dc2c20c34ed3c0aeb9144a4e99d8a6ab4547db103130c475b9aa2f95`.
+Its provenance links to [publishing run 47815325731](https://github.com/thtkha/weavem/actions/runs/47815325731/attempts/1).
+The one-time procedure below preserves the planning status and commands as
+written before publication. **Do not rerun it or use its dispatch command for a3.**
+
+<details>
+<summary>Archived 0.1.0a2 public promotion procedure</summary>
+
+## Promote the original Weavem 0.1.0a2 wheel to public PyPI
 
 | Field | Value |
 | --- | --- |
@@ -309,3 +359,5 @@ all acceptance gates complete; until then this runbook remains **Draft**.
 Kha reviews this procedure if publisher identity, workflow permissions, source
 scope, support policy or immutable-asset rules change. Do not turn the one-time
 `a2` promotion into authorization for a new feature release.
+
+</details>

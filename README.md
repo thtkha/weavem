@@ -20,24 +20,30 @@ to use a released wheel.
 2. [Create, test, run, publish, and reuse a project](docs/users/authoring-guide.md).
 3. [Build a native task release](docs/users/native-authoring.md).
 
-Current documented release: **[0.1.0a2](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2)**.
-It is an alpha, not a stable API. Public PyPI publication is being prepared; after
-publication, install the pinned release in a virtual environment:
+**[0.1.0a2 is published on PyPI](https://pypi.org/project/weavem/0.1.0a2/).**
+The API is still in alpha. To try the published wheel in a fresh directory, use
+standard GIL-enabled, non-debug **CPython 3.12–3.15 on Linux x86_64 with glibc
+2.28+**. See [support limits](docs/users/limitations.md).
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install --pre 'weavem==0.1.0a2'
+python -m pip check
 weavem doctor
 ```
 
-Until PyPI publication is confirmed, use the verified GitHub-wheel alternative in
-the [installation guide](docs/users/getting-started.md). The public PyPI promotion
-uses the original wheel unchanged; its embedded README retains historical
-private-release wording.
+**0.1.0a3 is a local candidate.** It pins `ziglang==0.17.0.post0` for native
+builds. The Zig maintainers [yanked 0.17.0](https://pypi.org/project/ziglang/0.17.0/)
+after a partial upload. An exact a2 install can still work, though pip may warn
+about the yanked dependency. To test a3, use the
+[local wheel instructions](docs/users/getting-started.md#test-the-local-010a3-candidate)
+in a separate environment.
 
-The experimental `prototype/node-editor` branch is not part of `0.1.0a2`.
-The released package is the headless framework described in these user docs.
-Supported environment: standard GIL-enabled, non-debug **CPython 3.12–3.15 on
-Linux x86_64 with glibc 2.28+**. See [support limits](docs/users/limitations.md).
+The experimental `prototype/node-editor` branch is not part of `0.1.0a2` or the
+`0.1.0a3` candidate. Both cover the headless framework and exclude later core
+changes. A consumer can [run a released flow](docs/users/native-authoring.md#reuse-without-the-author-project)
+from a copied `task-store/` without the author's project or a rebuild.
 
 Weavem supplies its native compiler and verified headers. Initial installation
 needs access to its Python dependencies, or a complete offline wheelhouse.
