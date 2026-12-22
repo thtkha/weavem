@@ -230,14 +230,14 @@ class EditorFlowsTests(unittest.TestCase):
             old = [(root / "flows" / n).read_bytes() for n in ("demo.py", "demo.toml", "demo.layout.json")]
             replace = __import__("os").replace
             failed = False
-            def fail_metadata(source, target):
+            def fail_layout(source, target):
                 nonlocal failed
-                if Path(target).name == "demo.toml" and not failed:
+                if Path(target).name == "demo.layout.json" and not failed:
                     failed = True
-                    raise OSError("metadata replacement failed")
+                    raise OSError("layout replacement failed")
                 return replace(source, target)
             graph = self.graph(root); graph["nodes"][0]["parameters"]["value"] = 99
-            with patch("weavem.authoring.os.replace", side_effect=fail_metadata):
+            with patch("weavem.authoring.os.replace", side_effect=fail_layout):
                 with self.assertRaises(OSError): save_flow("demo", graph, {"new": True}, saved["revision"], root)
             self.assertEqual(old, [(root / "flows" / n).read_bytes() for n in ("demo.py", "demo.toml", "demo.layout.json")])
 
@@ -249,9 +249,9 @@ class EditorFlowsTests(unittest.TestCase):
             atomic = persistence._atomic_write
             path = root / "flows" / "demo.py"
             foreign = path.read_bytes() + b"\n# editor outside Weavem\n"
-            def mutate_then_commit(metadata_path, files, expected):
+            def mutate_then_commit(metadata_path, files, expected, **options):
                 path.write_bytes(foreign)
-                return atomic(metadata_path, files, expected)
+                return atomic(metadata_path, files, expected, **options)
             with patch.object(persistence, "_atomic_write", side_effect=mutate_then_commit):
                 with self.assertRaises(FlowConflictError): save_flow("demo", self.graph(root), None, saved["revision"], root)
             self.assertEqual(foreign, path.read_bytes())

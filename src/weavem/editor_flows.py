@@ -12,6 +12,7 @@ import json
 import keyword
 from pathlib import Path
 import re
+import tokenize
 import tomllib
 from typing import Any
 
@@ -19,22 +20,30 @@ from .config import resolve_project
 from .editor_graph import EditorGraphError, editor_catalog, graph_composition, validate_graph
 from .flow_contracts import FlowSpec
 from .contracts import _validate_identity
-from .authoring import AuthoringError, FlowConflictError as CoreFlowConflictError, read_flow, write_flow
+from .authoring import AuthoringError, FlowConflictError as CoreFlowConflictError, read_flow
 from .composition import emit_flow
+from .editor_source_edits import SourceEditError, statement_markers
 
 _MAX_SOURCE = 1_000_000
-_MAX_LAYOUT = 1_000_000
 
 _NODE_COMMENT = re.compile(r"^\s*#\s*weavem-(?:node|step):\s*(.+?)\s*$")
-_EDGE_COMMENT = re.compile(r"^\s*#\s*weavem-edges:\s*(.+?)\s*$")
 
 
 class FlowPersistenceError(AuthoringError):
     """A flow cannot be safely inspected or saved by the editor."""
 
+    def __init__(self, message, *, code="unsupported_edit", revision=None,
+                 affected=(), definitions=()):
+        super().__init__(message)
+        self.details = {"code": code, "error": message, "currentRevision": revision,
+                        "affectedFlows": list(affected), "affectedDefinitions": list(definitions)}
+
 
 class FlowConflictError(CoreFlowConflictError, FlowPersistenceError):
     """Preserve the editor exception boundary while using core conflict safety."""
+
+    def __init__(self, message, *, code="stale_revision", **details):
+        FlowPersistenceError.__init__(self, message, code=code, **details)
 
 
 def _name(name: Any) -> str:
@@ -54,46 +63,6 @@ def _sidecar(metadata: bytes) -> FlowSpec:
         return FlowSpec.from_mapping(data.get("flow", data))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError, ValueError) as exc:
         raise FlowPersistenceError(f"invalid flow metadata: {exc}") from exc
-
-
-def _comments(raw: bytes) -> tuple[dict[int, str], dict[int, dict[str, str]]]:
-    """Map assignment lines to stable IDs encoded in adjacent generated comments."""
-    result: dict[int, str] = {}
-    edge_result: dict[int, dict[str, str]] = {}
-    try:
-        lines = raw.decode("utf-8").splitlines()
-    except UnicodeDecodeError as exc:
-        raise FlowPersistenceError("flow source must be UTF-8") from exc
-    pending: str | None = None
-    pending_edges: dict[str, str] | None = None
-    for number, line in enumerate(lines, 1):
-        edge_match = _EDGE_COMMENT.match(line)
-        if edge_match:
-            try:
-                candidate = json.loads(edge_match.group(1))
-            except json.JSONDecodeError as exc:
-                raise FlowPersistenceError("invalid weavem edge comment") from exc
-            if (not isinstance(candidate, dict) or any(not isinstance(k, str) or not isinstance(v, str) or not v for k, v in candidate.items())):
-                raise FlowPersistenceError("invalid weavem edge identifiers")
-            pending_edges = candidate
-            continue
-        match = _NODE_COMMENT.match(line)
-        if match:
-            try:
-                value = json.loads(match.group(1))
-            except json.JSONDecodeError as exc:
-                raise FlowPersistenceError("invalid weavem node comment") from exc
-            if not isinstance(value, str) or not value:
-                raise FlowPersistenceError("invalid weavem node identifier")
-            pending = value
-        elif line.strip() and not line.lstrip().startswith("#"):
-            if pending is not None:
-                result[number] = pending
-                if pending_edges is not None:
-                    edge_result[number] = pending_edges
-                pending = None
-                pending_edges = None
-    return result, edge_result
 
 
 def _literal(node: ast.AST) -> Any:
@@ -127,8 +96,12 @@ def _parse_source(raw: bytes, spec: FlowSpec, catalog: dict[str, Any]) -> dict[s
     if len(raw) > _MAX_SOURCE:
         raise FlowPersistenceError("flow source is too large")
     try:
+        from io import BytesIO
+        encoding, _ = tokenize.detect_encoding(BytesIO(raw).readline)
+        if encoding not in {"utf-8", "utf-8-sig"}:
+            raise FlowPersistenceError("visually editable Python must declare UTF-8 encoding")
         tree = ast.parse(raw, filename=spec.source)
-    except (SyntaxError, UnicodeDecodeError) as exc:
+    except (SyntaxError, UnicodeDecodeError, RecursionError) as exc:
         raise FlowPersistenceError(f"invalid Python flow source: {exc}") from exc
     aliases = set(spec.tasks)
     keys_by_alias = {alias: key for key, alias in catalog["bindings"].items()}
@@ -172,7 +145,12 @@ def _parse_source(raw: bytes, spec: FlowSpec, catalog: dict[str, Any]) -> dict[s
     if (function.args.posonlyargs or function.args.args or function.args.kwonlyargs
             or function.args.vararg or function.args.kwarg or function.args.defaults or function.args.kw_defaults):
         raise FlowPersistenceError("parameterized flows are not visually editable yet")
-    comments, edge_comments = _comments(raw)
+    if len({item.lineno for item in function.body}) != len(function.body):
+        raise FlowPersistenceError("visually editable task statements must have separate source lines")
+    try:
+        comments, edge_comments = statement_markers(raw, function.body)
+    except (SourceEditError, tokenize.TokenError, json.JSONDecodeError) as exc:
+        raise FlowPersistenceError(str(exc)) from exc
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     variable_ids: dict[str, str] = {}
@@ -252,17 +230,12 @@ def _generated_source(name: str, graph: dict[str, Any], plan) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def _metadata(name: str, task_aliases: list[str], old: bytes | None) -> bytes:
-    if old is not None:
-        spec = _sidecar(old)
-        flow_id, version = spec.flow_id, spec.version
-    else:
-        flow_id, version = name, "0.1.0"
+def _metadata(name: str, task_aliases: list[str]) -> bytes:
     # JSON strings use TOML-compatible basic-string escapes; Python repr would
     # silently change aliases containing newlines/backslashes in literal TOML.
     aliases = list(dict.fromkeys(task_aliases))
     text = "[flow]\nschema = 1\n"
-    for key, value in (("flow_id", flow_id), ("version", version), ("source", spec.source if old is not None else name + ".py"), ("export", spec.export if old is not None else name)):
+    for key, value in (("flow_id", name), ("version", "0.1.0"), ("source", name + ".py"), ("export", name)):
         text += f"{key} = {json.dumps(value)}\n"
     text += f"tasks = {json.dumps(aliases)}\n"
     return text.encode()
@@ -310,8 +283,19 @@ def list_flows(project: str | Path | None = None) -> list[dict[str, Any]]:
 
 
 def open_flow(name: str, project: str | Path | None = None, *, _catalog: dict[str, Any] | None = None) -> dict[str, Any]:
+    opened, _ = _open_flow(name, project, _catalog=_catalog)
+    return opened
+
+
+def _open_flow(name: str, project: str | Path | None = None, *, _catalog=None):
+    """Keep the internal source location paired with the validated revision."""
     name = _name(name)
     document = _read_document(name, project)
+    return _flow_payload(document, project, _catalog), document.source_path
+
+
+def _flow_payload(document, project, catalog=None):
+    name = document.name
     layout_raw = document.companions[f'{name}.layout.json']
     layout_error = None
     try:
@@ -327,7 +311,7 @@ def open_flow(name: str, project: str | Path | None = None, *, _catalog: dict[st
     try:
         if document.spec.export != name:
             raise FlowPersistenceError('source/export differs from the flow filename; visual rewriting is unavailable')
-        graph = _parse_source(source, document.spec, _catalog or editor_catalog(project))
+        graph = _parse_source(source, document.spec, catalog or editor_catalog(project))
         graph['name'] = name
         return {**common, 'editable': True, 'reason': None, 'graph': graph}
     except FlowPersistenceError as exc:
@@ -335,41 +319,8 @@ def open_flow(name: str, project: str | Path | None = None, *, _catalog: dict[st
 
 
 def save_flow(name: str, graph: Any, layout: Any, expected_revision: str | None,
-              project: str | Path | None = None) -> dict[str, Any]:
-    name = _name(name)
-    config = resolve_project(project)
-    from .flow_sources import flow_metadata_path
-    metadata_path = flow_metadata_path(config, name)
-    exists = metadata_path.exists() or metadata_path.is_symlink()
-    current = open_flow(name, config.root) if exists else None
-    if expected_revision != (current['revision'] if current is not None else None):
-        raise FlowConflictError('flow changed on disk; reload before saving')
-    if current is not None and not current['editable']:
-        raise FlowPersistenceError('refusing to overwrite unsupported handwritten Python')
-    plan = validate_graph(graph, config.root)
-    if plan.name != name:
-        raise FlowPersistenceError('graph name must match flow name')
-    unchanged = current is not None and graph == current['graph']
-    if unchanged:
-        source, metadata = current['source'], current['metadata']
-    else:
-        source = _generated_source(name, graph, plan)
-        old_metadata = current['metadata'].encode('utf-8') if current is not None else None
-        metadata = _metadata(name, [plan.aliases[node.task_key] for node in plan.nodes], old_metadata).decode('utf-8')
-    if layout is None:
-        layout_raw = None
-    else:
-        try:
-            layout_raw = json.dumps(layout, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
-        except (TypeError, ValueError, RecursionError) as exc:
-            raise FlowPersistenceError('layout must be JSON-compatible') from exc
-        if len(layout_raw) > _MAX_LAYOUT:
-            raise FlowPersistenceError('flow layout is too large')
-    try:
-        write_flow(name, source, metadata, expected_revision, config.root,
-                   companions={f'{name}.layout.json': layout_raw})
-    except CoreFlowConflictError as exc:
-        raise FlowConflictError(str(exc)) from exc
-    except AuthoringError as exc:
-        raise FlowPersistenceError(str(exc)) from exc
-    return open_flow(name, config.root)
+              project: str | Path | None = None, *, review=False, review_token=None,
+              require_review=False) -> dict[str, Any]:
+    from .editor_save import save_candidate
+    return save_candidate(_name(name), graph, layout, expected_revision, project,
+                          review=review, review_token=review_token, require_review=require_review)

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
 import sys
 from typing import Any, Callable
 
@@ -39,9 +38,6 @@ def _error_text(error: BaseException) -> str:
         return type(error).__name__
 
 
-_NODE_COMMENT = re.compile(r"^\s*#\s*weavem-(?:node|step):\s*(.+?)\s*$")
-
-
 class _GeneratedFlowTrace:
     """Observe a supported flow without wrapping or changing its task calls."""
     def __init__(self, source: str, source_path: Path, flow_name: str,
@@ -52,7 +48,7 @@ class _GeneratedFlowTrace:
         self.lines: dict[int, tuple[str, str]] = {}
         try:
             import ast
-            tree = ast.parse(source, filename=self.source_path)
+            tree = ast.parse(source.encode("utf-8"), filename=self.source_path)
             function = next((item for item in tree.body if isinstance(item, ast.FunctionDef)
                              and item.name == flow_name), None)
             assignments = [item for item in (function.body if function is not None else [])
@@ -63,25 +59,10 @@ class _GeneratedFlowTrace:
         raw_nodes = graph.get("nodes", [])
         node_ids = [node.get("id") for node in raw_nodes if isinstance(node, dict)
                     and isinstance(node.get("id"), str)] if isinstance(raw_nodes, list) else []
-        # The persistence parser uses the same source-order supported subset.
-        # Comments carry durable IDs for generated code; source order provides
-        # the safe handwritten fallback where its parsed node IDs already align.
-        comments: dict[int, str] = {}
-        pending: str | None = None
-        for number, text in enumerate(source.splitlines(), 1):
-            match = _NODE_COMMENT.match(text)
-            if match:
-                try: value = json.loads(match.group(1))
-                except json.JSONDecodeError: value = None
-                pending = value if isinstance(value, str) and value else None
-            elif pending is not None and text.strip() and not text.lstrip().startswith("#"):
-                comments[number] = pending; pending = None
-        for index, assignment in enumerate(assignments):
-            node_id = comments.get(assignment.lineno)
-            if node_id is None and index < len(node_ids):
-                node_id = node_ids[index]
-            if node_id is not None:
-                self.lines[assignment.lineno] = (node_id, assignment.targets[0].id)
+        # The validated graph already associates durable IDs with these
+        # assignments in source order. Do not parse marker comments again.
+        for assignment, node_id in zip(assignments, node_ids):
+            self.lines[assignment.lineno] = (node_id, assignment.targets[0].id)
         self.current: tuple[str, str] | None = None
         self.seen: set[str] = set()
         self.active_code: object | None = None
@@ -132,14 +113,14 @@ class _GeneratedFlowTrace:
 
 def _run_saved_flow(request: dict[str, Any], emit: Callable[[dict[str, object]], None]) -> object:
     """Load and invoke the project's normal local flow without policy changes."""
-    from .editor_flows import open_flow
+    from .editor_flows import _open_flow
     from .flows import load_local_flow
 
     project = request["project"]
     name = request["flowName"]
     revision = request["revision"]
     params = request["params"]
-    opened = open_flow(name, project=project)
+    opened, source_path = _open_flow(name, project=project)
     if opened.get("revision") != revision:
         raise RuntimeError("flow changed on disk after the run started; reload before running")
     graph = opened.get("graph")
@@ -155,12 +136,6 @@ def _run_saved_flow(request: dict[str, Any], emit: Callable[[dict[str, object]],
                              expected_metadata_sha256=opened.get("metadataSha256"))
     trace = None
     if opened.get("editable") and isinstance(graph, dict):
-        from .config import resolve_project
-        from .flows import _spec
-        # Match the ordinary loader's filename, including configured roots and
-        # sidecars whose declared source filename differs from the local name.
-        _, source_path = _spec(resolve_project(project), name,
-                               expected_metadata_sha256=opened.get("metadataSha256"))
         trace = _GeneratedFlowTrace(opened["source"], source_path, name, graph, emit)
     emit({"type": "run", "status": "running"})
     previous_trace = sys.gettrace()

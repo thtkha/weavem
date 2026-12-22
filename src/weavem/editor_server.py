@@ -577,21 +577,31 @@ class EditorHandler(BaseHTTPRequestHandler):
             return
         flow_prefix = "/api/flows/"
         if path.startswith(flow_prefix) and "/" not in path[len(flow_prefix):]:
-            from .editor_flows import FlowConflictError, save_flow
+            from .editor_flows import FlowConflictError, FlowPersistenceError, save_flow
             name = unquote(path[len(flow_prefix):])
             expected = body.get("expectedRevision")
             graph, layout = body.get("graph"), body.get("layout")
+            mode = body.get("mode")
+            token = body.get("reviewToken")
             if ("expectedRevision" not in body or expected is not None and not isinstance(expected, str)
                     or not isinstance(graph, dict)):
                 self._error(HTTPStatus.BAD_REQUEST, "flow save requires graph and expectedRevision")
                 return
+            if mode not in (None, "review") or token is not None and not isinstance(token, str):
+                self._error(HTTPStatus.BAD_REQUEST, "flow save requires a valid review mode and token")
+                return
             try:
-                saved = save_flow(name, graph, layout, expected, project=self.server.project.root)
+                saved = save_flow(name, graph, layout, expected, project=self.server.project.root,
+                                  review=mode == "review", review_token=token, require_review=True)
             except FlowConflictError as exc:
-                self._error(HTTPStatus.CONFLICT, str(exc))
+                self._json(HTTPStatus.CONFLICT, {"allowed": False, **exc.details})
+                return
+            except FlowPersistenceError as exc:
+                self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"allowed": False, **exc.details})
                 return
             except (ContractError, OSError, ValueError) as exc:
-                self._error(HTTPStatus.BAD_REQUEST, str(exc))
+                self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"allowed": False, "code": "unsupported_edit",
+                                                            "error": str(exc), "affectedFlows": []})
                 return
             self._json(HTTPStatus.OK, saved)
             return

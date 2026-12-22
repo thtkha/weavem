@@ -1,6 +1,7 @@
 """Focused security and lifecycle checks for the loopback visual-editor bridge."""
 from __future__ import annotations
 
+from copy import deepcopy
 import http.client
 import json
 from pathlib import Path
@@ -77,6 +78,117 @@ class EditorServerTests(unittest.TestCase):
 
     def run_request(self):
         return {"flowName": "demo", "revision": self.flow["revision"], "params": {}}
+
+    def save_request(self, **updates):
+        body = {"graph": self.flow["graph"], "layout": self.flow["layout"],
+                "expectedRevision": self.flow["revision"]} | updates
+        status, payload = self.request("POST", "/api/flows/demo", body,
+                                       headers={"X-Weavem-Token": self.server.token})
+        return status, json.loads(payload)
+
+    def test_graph_review_is_write_free_and_apply_preserves_authored_bytes(self):
+        from weavem.editor_flows import open_flow
+        root = self.server.project.root
+        source = root / "flows/demo.py"
+        metadata = root / "flows/demo.toml"
+        original = ('"""Résumé from regular Python."""\r\nfrom weavem import flow, task\r\n'
+                    'repeat = task("echo")  # supplied by this project\r\n\r\n'
+                    '@flow\r\ndef demo():\r\n'
+                    '    first = repeat(value={"clé": "voilà"})  # preserve this\r\n'
+                    '    spare = repeat(value=5)  # unrelated\r\n'
+                    '    selected = repeat(\r\n        value=first["clé"],  # use one field\r\n'
+                    '    )\r\n    return {"spare": spare, "selected": selected}\r\n').encode()
+        source.write_bytes(original)
+        original_metadata = metadata.read_bytes().replace(b"\n", b"\r\n") + b"# kept\r\n"
+        metadata.write_bytes(original_metadata)
+        self.flow = open_flow("demo", root)
+        graph = deepcopy(self.flow["graph"])
+        graph["edges"][0]["source"] = "spare"
+        del graph["edges"][0]["sourcePath"]
+        draft = {"graph": graph, "layout": {"zoom": 2}}
+        inode = metadata.stat().st_ino
+        files = set(source.parent.iterdir())
+        status, review = self.save_request(mode="review", **draft)
+        self.assertEqual(200, status, review)
+        self.assertTrue(review["allowed"])
+        self.assertEqual(["flows/demo.py", "flows/demo.layout.json"], [change["path"] for change in review["changes"]])
+        self.assertIn('value=first["clé"]', review["changes"][0]["diff"])
+        self.assertEqual(original, source.read_bytes())
+        self.assertEqual(files, set(source.parent.iterdir()))
+        status, error = self.save_request(**draft)
+        self.assertEqual((409, "review_required"), (status, error["code"]))
+        status, error = self.save_request(graph=graph, layout={"zoom": 3}, reviewToken=review["reviewToken"])
+        self.assertEqual((409, "stale_review"), (status, error["code"]))
+        status, saved = self.save_request(**draft, reviewToken=review["reviewToken"])
+        self.assertEqual(200, status, saved)
+        self.assertEqual(review["source"].encode(), source.read_bytes())
+        self.assertIn(b"value=spare,  # use one field\r\n", source.read_bytes())
+        self.assertIn(b"first = repeat(value={", source.read_bytes())
+        self.assertIn('"""Résumé from regular Python."""\r\n'.encode(), source.read_bytes())
+        self.assertEqual(original_metadata, metadata.read_bytes())
+        self.assertEqual(inode, metadata.stat().st_ino)
+        self.assertNotEqual(self.flow["revision"], saved["revision"])
+        status, error = self.save_request(**draft, reviewToken=review["reviewToken"])
+        self.assertEqual((409, "stale_revision", saved["revision"]),
+                         (status, error["code"], error["currentRevision"]))
+
+    def test_cross_root_aliases_are_disclosed_and_block_only_source_writes(self):
+        import os
+        from weavem.editor_flows import open_flow
+        root = self.server.project.root
+        flows = root / "flows"
+        secondary = root / "secondary"
+        secondary.mkdir()
+        config = root / "weavem.toml"
+        config.write_text(config.read_text().replace("[weavem]\n", '[weavem]\nflow_paths=["flows", "secondary"]\n'))
+        source = flows / "demo.py"
+        metadata = flows / "demo.toml"
+        layout = flows / "demo.layout.json"
+        layout.write_bytes(b'{ "keep": true }\n')
+        self.flow = open_flow("demo", root)
+        graph = deepcopy(self.flow["graph"])
+        graph["nodes"][0]["parameters"]["value"] = "edited"
+        status, reviewed = self.save_request(graph=graph, mode="review", layout={"changed": True})
+        self.assertEqual(200, status, reviewed)
+
+        os.link(source, secondary / "same_inode.py")
+        (secondary / "other_name.py").symlink_to(source)
+        text = metadata.read_text()
+        (flows / "same.py").symlink_to(source)
+        (flows / "same.toml").write_text(text.replace("demo.py", "same.py"))
+        (secondary / "hard_link.toml").write_text(text.replace("demo.py", "same_inode.py"))
+        (secondary / "symbolic.toml").write_text(text.replace("demo.py", "other_name.py"))
+        paths = {path: path.read_bytes() for path in (source, metadata, layout)}
+        for updates in ({"mode": "review"}, {"reviewToken": reviewed["reviewToken"]}):
+            status, refused = self.save_request(graph=graph, layout={"changed": True}, **updates)
+            self.assertEqual((409, "shared_source"), (status, refused["code"]))
+            self.assertEqual(["demo", "hard_link", "same", "symbolic"], refused["affectedFlows"])
+            self.assertNotIn("reviewToken", refused)
+            self.assertEqual(paths, {path: path.read_bytes() for path in paths})
+
+        inodes = source.stat().st_ino, metadata.stat().st_ino
+        status, saved = self.save_request(layout={"changed": True})
+        self.assertEqual(200, status, saved)
+        self.assertEqual(inodes, (source.stat().st_ino, metadata.stat().st_ino))
+        self.assertEqual(paths[source], source.read_bytes())
+        self.assertEqual(paths[metadata], metadata.read_bytes())
+        self.assertNotEqual(self.flow["revision"], saved["revision"])
+
+    def test_unsupported_literal_edit_leaves_inline_comment_and_all_bytes(self):
+        from weavem.editor_flows import open_flow
+        root = self.server.project.root
+        source = root / "flows/demo.py"
+        original = source.read_bytes().replace(b"value='ok'", b'value=[1,  # leave this here\n        2]')
+        source.write_bytes(original)
+        self.flow = open_flow("demo", root)
+        graph = deepcopy(self.flow["graph"])
+        graph["nodes"][0]["parameters"]["value"] = [5]
+        status, refused = self.save_request(mode="review", graph=graph, layout={"zoom": 2})
+        self.assertEqual((422, "unsupported_edit"), (status, refused["code"]))
+        self.assertEqual(self.flow["revision"], refused["currentRevision"])
+        self.assertIn("comment", refused["error"])
+        self.assertEqual(original, source.read_bytes())
+        self.assertFalse((source.parent / "demo.layout.json").exists())
 
     def test_default_assets_are_package_owned_not_checkout_dist(self):
         package = self.server.project.root / 'fake-package'

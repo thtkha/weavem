@@ -240,7 +240,9 @@ def _recover_journal(metadata_path: Path, *, source_name: str | None = None) -> 
         if any(value != before and identity != after
                for value, before, identity, after in zip(current, old, identities, new)):
             raise FlowConflictError('foreign edits conflict with pending recovery; files preserved')
-        for path, value in zip(paths, old):
+        for path, value, existing in zip(paths, old, current):
+            if value == existing:
+                continue
             if value is None:
                 path.unlink(missing_ok=True)
             else:
@@ -254,7 +256,8 @@ def _recover_journal(metadata_path: Path, *, source_name: str | None = None) -> 
     _fsync_directory(journal.parent)
 
 
-def _atomic_write(metadata_path: Path, files: list[tuple[Path, bytes | None]], expected: list[bytes | None]) -> None:
+def _atomic_write(metadata_path: Path, files: list[tuple[Path, bytes | None]], expected: list[bytes | None],
+                  *, before_replace=None) -> None:
     paths = [path for path, _ in files]
     if _snapshot(paths) != expected:
         raise FlowConflictError('flow changed before preparing save')
@@ -265,7 +268,9 @@ def _atomic_write(metadata_path: Path, files: list[tuple[Path, bytes | None]], e
     journal_temporary = None
     journal_written = False
     try:
-        for path, content in files:
+        for (path, content), previous in zip(files, expected):
+            if content == previous:
+                continue
             staged.append((path, _stage(path, content) if content is not None else None))
         if _snapshot(paths) != expected:
             raise FlowConflictError('flow changed while preparing save')
@@ -276,11 +281,16 @@ def _atomic_write(metadata_path: Path, files: list[tuple[Path, bytes | None]], e
         os.replace(journal_temporary, journal)
         journal_written = True
         _fsync_directory(journal.parent)
-        if _snapshot(paths) != expected:
+        try:
+            if before_replace is not None:
+                before_replace()
+            if _snapshot(paths) != expected:
+                raise FlowConflictError('flow changed immediately before saving')
+        except BaseException:
             journal.unlink()
             journal_written = False
             _fsync_directory(journal.parent)
-            raise FlowConflictError('flow changed immediately before saving')
+            raise
         for path, temporary in staged:
             if temporary is None:
                 path.unlink(missing_ok=True)

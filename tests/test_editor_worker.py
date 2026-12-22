@@ -13,9 +13,9 @@ class EditorWorkerTests(unittest.TestCase):
     def _request(self, root: Path, revision: str = "revision"):
         return {"project": str(root), "flowName": "demo", "revision": revision, "params": {}}
 
-    def _opened(self, source: str, *, editable: bool = True, revision: str = "revision"):
+    def _opened(self, source: str, source_path=None, *, editable: bool = True, revision: str = "revision"):
         return {"name": "demo", "revision": revision, "editable": editable, "source": source,
-                "graph": {"nodes": [{"id": "first"}, {"id": "second"}]} if editable else None}
+                "graph": {"nodes": [{"id": "first"}, {"id": "second"}]} if editable else None}, source_path
 
     def _write_definition(self, root, source, *, directory="flows", filename="demo.py"):
         (root / "weavem.toml").write_text(f'[weavem]\nflow_paths = ["{directory}"]\n')
@@ -43,7 +43,7 @@ class EditorWorkerTests(unittest.TestCase):
             self._write_definition(root, source)
             exec(compile(source, str(source_path), "exec"), namespace)
             events = []
-            with patch("weavem.editor_flows.open_flow", return_value=self._opened(source)), \
+            with patch("weavem.editor_flows._open_flow", return_value=self._opened(source, source_path)), \
                     patch("weavem.flows.load_local_flow", return_value=namespace["demo"]) as load:
                 result = _run_saved_flow(self._request(root), events.append)
             self.assertEqual({"second": "ab"}, result)
@@ -79,7 +79,7 @@ class EditorWorkerTests(unittest.TestCase):
             self._write_definition(root, source)
             exec(compile(source, str(source_path), "exec"), namespace)
             events = []
-            with patch("weavem.editor_flows.open_flow", return_value=self._opened(source)), \
+            with patch("weavem.editor_flows._open_flow", return_value=self._opened(source, source_path)), \
                     patch("weavem.flows.load_local_flow", return_value=namespace["demo"]):
                 result = _run_saved_flow(self._request(root), events.append)
             self.assertEqual({"second": "a!!"}, result)
@@ -108,7 +108,7 @@ class EditorWorkerTests(unittest.TestCase):
             self._write_definition(root, source)
             exec(compile(source, str(source_path), "exec"), namespace)
             events = []
-            with patch("weavem.editor_flows.open_flow", return_value=self._opened(source)), \
+            with patch("weavem.editor_flows._open_flow", return_value=self._opened(source, source_path)), \
                     patch("weavem.flows.load_local_flow", return_value=namespace["demo"]):
                 with self.assertRaisesRegex(ValueError, "final"):
                     _run_saved_flow(self._request(root), events.append)
@@ -136,7 +136,7 @@ class EditorWorkerTests(unittest.TestCase):
                 namespace = {"first": lambda: "a", "second": second}
                 exec(compile(source, str(source_path), "exec"), namespace)
                 events = []
-                with patch("weavem.editor_flows.open_flow", return_value=self._opened(source)), \
+                with patch("weavem.editor_flows._open_flow", return_value=self._opened(source, source_path)), \
                         patch("weavem.flows.load_local_flow", return_value=namespace["demo"]):
                     if should_fail:
                         with self.assertRaisesRegex(ValueError, "custom source failure"):
@@ -155,7 +155,7 @@ class EditorWorkerTests(unittest.TestCase):
         with workspace() as raw:
             root = Path(raw)
             events = []
-            with patch("weavem.editor_flows.open_flow", return_value=self._opened("", revision="new")), \
+            with patch("weavem.editor_flows._open_flow", return_value=self._opened("", revision="new")), \
                     patch("weavem.flows.load_local_flow") as load:
                 with self.assertRaisesRegex(RuntimeError, "changed on disk"):
                     _run_saved_flow(self._request(root), events.append)
@@ -165,7 +165,7 @@ class EditorWorkerTests(unittest.TestCase):
         with workspace() as raw:
             root = Path(raw)
             events = []
-            with patch("weavem.editor_flows.open_flow", return_value=self._opened("def demo(): pass", editable=False)), \
+            with patch("weavem.editor_flows._open_flow", return_value=self._opened("def demo(): pass", editable=False)), \
                     patch("weavem.flows.load_local_flow", return_value=lambda: {"ok": True}):
                 result = _run_saved_flow(self._request(root), events.append)
             self.assertEqual({"ok": True}, result)
