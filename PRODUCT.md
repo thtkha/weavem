@@ -79,9 +79,12 @@ would affect.
 
 The deliverables are shared design rules in [DESIGN.md](DESIGN.md), a local
 interactive component gallery and visual sheets captured from the gallery.
-The gallery uses a synthetic sales forecast to demonstrate task search,
-configuration, wiring, save conflicts and run inspection. It simulates these
-interactions without running project code. The library, canvas, inspector and
+The gallery uses a four-task synthetic sales forecast to demonstrate task
+search, configuration, wiring, save conflicts and run inspection. Changing
+the online field and running the newly saved revision changes the total
+from 21 to 23. The draft, saved revision and run record live in browser memory
+and reset on reload. The gallery simulates these interactions without writing
+project files or running project code. The library, canvas, inspector and
 execution details are future editor surfaces that can reuse the foundation.
 Phase 1 has independent review and signoff. The current editor redesign,
 runtime behavior, API changes and release work are outside its scope.

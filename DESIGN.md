@@ -11,7 +11,7 @@ colors:
   control: "#2b312c"
   hover: "#353d36"
   border: "#363d37"
-  control-border: "#707c71"
+  control-border: "#7f8b80"
   text: "#edf1eb"
   muted: "#aeb9af"
   selected: "#303d2b"
@@ -224,8 +224,13 @@ state. Use flat, scannable rows for search and results.
 
 The gallery groups Foundations, Controls, Workflow, Density and Feedback.
 Each group has a **Sheet** story for capture. Keep isolated component states
-and a bounded workflow example easy to find. The sample is synthetic
-`sales_forecast`, with online 14 plus retail 9 yielding total 23.
+and a bounded workflow example easy to find. The synthetic `sales_forecast`
+starts with Sample sales flowing into Forecast online and Forecast retail.
+Both forecasts feed Combine totals. The saved starting revision uses
+`previous_online` and returns 12 + 9 = 21. Choosing `online` for Forecast
+online’s sales argument, saving a new revision and running it returns
+14 + 9 = 23. Retry uses the snapshot of the failed attempt even if a newer
+revision has since been saved.
 
 In a future editor, the library finds tasks, the canvas explains connections,
 the inspector resolves the selection and its arguments, and execution details
@@ -342,15 +347,18 @@ focus/selection states in the rendered gallery.
 ## Implementation constraints
 
 The local Storybook package is a standalone, development-only reference.
-Use synthetic data and component-local interactions. The gallery has no
-connection to the editor bridge. Keep gallery and sheets outside package
-runtime and release paths. The current editor’s React Flow renderer and its
-theme are evidence for future adoption. Orchestrator owns the integration.
+The example keeps drafts, saved revisions and runs in browser memory and
+resets them on reload. It has no connection to the editor bridge. Its
+shared-source and conflict dialogs demonstrate recovery choices for
+synthetic snapshots. Real Python saves and headless execution belong to
+the editor and its loader. Keep gallery and sheets outside package runtime
+and release paths. The current editor’s React Flow renderer and theme are
+evidence for future adoption. Orchestrator owns the integration.
 
 ### Gallery token map and signoff
 
 The mapping below was verified against `design-system/src/tokens.css` at
-gallery commit `5a1c2d78f1c3b33d536c4a70ab25c85226847083`. Check the stylesheet
+gallery commit `02767f059a9bea52702f7563951fc33ba1c50471`. Check the stylesheet
 and rendered stories again on the integration revision. The older editor
 palette in the appendix remains historical evidence.
 
@@ -382,24 +390,23 @@ palette in the appendix remains historical evidence.
    change the visuals.
 
 **Gallery baseline verification.** All 49 mapped CSS custom properties and
-the reduced-motion override matched the committed stylesheet. A local
-Chromium check at 1440 × 900 on the checksum-verified build exercised
-representative styles in all five sheets. Palette and spacing specimens,
-primary and secondary controls, the programmatic selection state, keyboard focus,
-semantic status pairs and the reduced-motion override used the mapped values.
-The five status badges had both text and an icon, with text contrast between
-7.00:1 and 7.90:1.
+the reduced-motion override match the frozen build. Chromium at 1440 × 900
+verified representative styles in all five sheets, including the type sizes
+and line heights for the six specimens, 12 px/18 px code, and 16 px/18.4 px
+panel headings. With the stronger `#7f8b80` boundary, unselected task borders
+measure 4.64:1 against the panel, 4.16:1 against the resting fill and 3.16:1
+against the hovered fill. The secondary button border also measures 3.16:1
+against its hovered fill. The five status badges have text and an icon, with
+text contrast between 7.00:1 and 7.90:1. Reduced motion stops the progress
+spinner and sets the primary button transition to 0 ms.
 
-The type scale specimen uses a 1.3 line height across its six sizes, and the
-identifier specimen renders at 14 px with a 21 px line height. The documented
-code style is 12 px with an 18 px line height. Panel headings render at
-16 px with a 20 px line height, compared with 18.4 px at the component-title
-token ratio. The unselected task button uses the structural border at 1.48:1
-against the panel and 1.32:1 against its fill. The secondary button’s control
-border measures 2.57:1 against its hovered fill and 4.10:1 against the
-surrounding canvas. Review where users rely on those boundaries to identify
-the controls. These findings are for the gallery baseline. The documented
-style and contrast targets still apply.
+In the sampled Chromium forced-colors palette, graph and search focus
+outlines remained visible. Selected library rows and graph nodes used the
+same visible fill, border and text as unselected items despite retaining
+`aria-pressed`. The current sheet link also lost its visible distinction.
+Graph wires retained their sage stroke and fell to 2.60:1 against the forced
+white canvas, below the 3:1 target. The build still needs visible selection
+and current-location cues and a forced-colors wire treatment.
 
 The Google Labs linter reported zero errors and three warnings for the
 structural border, control border and focus colors, whose use is specified in
@@ -412,8 +419,8 @@ interaction need the rendered gallery review above.
 
 ## Open questions
 
-- [ ] Builder and Writer reconcile the type specimen and control boundary
-  findings on the integration revision.
+- [ ] Builder preserves visible selection and current navigation in forced
+  colors and verifies at least 3:1 for meaningful wires against the canvas.
 - [ ] Reviewer and Operator attach independent interaction and sheet evidence
   to the integration build, including focus return, keyboard/pointer
   equivalence, zoom, long labels, and overflow across the desktop widths.
