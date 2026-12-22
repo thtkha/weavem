@@ -162,13 +162,15 @@ def _load_local(path: Path, project: ProjectConfig, policy: TaskPolicy | None):
             manifest, export = _local_loaded[key]
             _check_policy(manifest, policy)
             return export
+        from .interfaces import source_interface
+        interface = source_interface(raw, spec.export)
         # Path salt keeps two editable copies independent, even with equal content.
         salt = sha256((str(source) + digest).encode()).hexdigest()
         leaf = f"_weavem_dev_{salt}"
         if leaf in sys.modules:
             raise IntegrityError("local task module leaf is already occupied")
         if spec.backend == "python":
-            manifest = _manifest(spec, leaf, f"{leaf}.py", source, digest, {"backend": "python"})
+            manifest = _manifest(spec, leaf, f"{leaf}.py", source, digest, {"backend": "python"}, interface=interface)
             manifest = replace(manifest, artifact_sha256=sha256(raw).hexdigest(), artifact_size=len(raw))
             payload = source
             temporary = None
@@ -180,7 +182,7 @@ def _load_local(path: Path, project: ProjectConfig, policy: TaskPolicy | None):
             snapshot.write_bytes(raw)
             try:
                 payload, facts = _build_cython(snapshot, stage, leaf)
-                manifest = _manifest(spec, leaf, payload.name, payload, digest, {"backend": "cython", **facts})
+                manifest = _manifest(spec, leaf, payload.name, payload, digest, {"backend": "cython", **facts}, interface=interface)
             except BaseException:
                 temporary.cleanup()
                 raise
@@ -290,16 +292,23 @@ def task(task_id: str, version: str | None = None, *, store: TaskStore | str | P
             return ref, requested_id, requested_version
 
     def invoke(*args: Any, **kwargs: Any) -> Any:
-        if version is not None and _bound_task_refs.get() is not None:
-            raise IntegrityError("released flows must use declared task aliases, not direct task ID/version calls")
-        if version is None and _bound_task_refs.get() is None:
-            from .bindings import resolve_binding
-            if project_config is None:
-                raise IntegrityError("released task alias invoked outside its flow binding context")
-            binding = resolve_binding(project_config, task_id)
-            if binding.path is not None:
-                return _load_local(binding.path, project_config, policy)(*args, **kwargs)
-        ref, requested_id, requested_version = resolve_ref()
-        export = load_export(ref, task_id=requested_id, version=requested_version, policy=policy)
-        return export(*args, **kwargs)
+        from .observation import _emit, _invocation
+        with _invocation('task', task=task_id, version=version) as invocation_id:
+            if version is not None and _bound_task_refs.get() is not None:
+                raise IntegrityError("released flows must use declared task aliases, not direct task ID/version calls")
+            if version is None and _bound_task_refs.get() is None:
+                from .bindings import resolve_binding
+                if project_config is None:
+                    raise IntegrityError("released task alias invoked outside its flow binding context")
+                binding = resolve_binding(project_config, task_id)
+                if binding.path is not None:
+                    export = _load_local(binding.path, project_config, policy)
+                    _emit('task.resolved', invocation_id=invocation_id, task=task_id,
+                          version=version, source_kind='local')
+                    return export(*args, **kwargs)
+            ref, requested_id, requested_version = resolve_ref()
+            export = load_export(ref, task_id=requested_id, version=requested_version, policy=policy)
+            _emit('task.resolved', invocation_id=invocation_id, task=task_id,
+                  version=version, source_kind='release')
+            return export(*args, **kwargs)
     return prefect_task(**task_options)(invoke)

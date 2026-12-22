@@ -13,7 +13,10 @@ import tomllib
 from types import MappingProxyType
 from typing import Any, Mapping
 
-SCHEMA_VERSION = 1
+SOURCE_SCHEMA_VERSION = 1
+TASK_MANIFEST_SCHEMA_VERSION = 2
+# Retained for callers using the original source-metadata version constant.
+SCHEMA_VERSION = SOURCE_SCHEMA_VERSION
 _ID_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*\Z")
 _VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}\Z")
 _LEAF_RE = re.compile(r"_weavem_[A-Za-z0-9_]+\Z")
@@ -90,6 +93,15 @@ def _frozen_mapping(value: object, name: str = "build") -> Mapping[str, str]:
     if not isinstance(value, Mapping) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in value.items()):
         raise ContractError(f"{name} must be a string-to-string object")
     return MappingProxyType(dict(value))
+
+
+def _freeze_json(value: Any) -> Any:
+    """Keep validated interface metadata immutable, including nested defaults."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_json(item) for item in value)
+    return value
 
 
 def sha256_file(path: Path) -> str:
@@ -193,9 +205,10 @@ class Manifest:
     inputs: tuple[str, ...] = ()
     output: str = "Any"
     build: Mapping[str, str] = field(default_factory=dict)
+    interface: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        if type(self.schema) is not int or self.schema != SCHEMA_VERSION:
+        if type(self.schema) is not int or self.schema not in {1, TASK_MANIFEST_SCHEMA_VERSION}:
             raise ManifestError(f"unsupported manifest schema: {self.schema!r}")
         _validate_identity(self.task_id, self.version)
         if _require_string(self.backend, "backend") not in {"python", "cython"}:
@@ -230,12 +243,24 @@ class Manifest:
         _strings(self.inputs, "inputs")
         _require_string(self.output, "output")
         object.__setattr__(self, "build", _frozen_mapping(self.build))
+        if self.schema == 1:
+            if self.interface is not None:
+                raise ManifestError("schema-1 task manifests cannot contain an interface")
+        else:
+            from .interfaces import validate_interface
+            try:
+                interface = validate_interface(self.interface)
+            except ValueError as exc:
+                raise ManifestError(f"invalid task interface: {exc}") from exc
+            object.__setattr__(self, "interface", _freeze_json(interface))
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "Manifest":
         if not isinstance(data, Mapping):
             raise ManifestError("manifest must be a JSON object")
         allowed = {"schema", "task_id", "version", "backend", "module_leaf", "export", "artifact_name", "artifact_sha256", "artifact_size", "source_digest", "python_cache_tag", "platform", "ext_suffix", "dependencies", "description", "inputs", "output", "build"}
+        if data.get("schema") == 2:
+            allowed.add("interface")
         unknown = set(data) - allowed
         if unknown:
             raise ManifestError(f"unknown manifest fields: {', '.join(sorted(unknown))}")
@@ -245,7 +270,8 @@ class Manifest:
                        artifact_sha256=data["artifact_sha256"], artifact_size=data["artifact_size"], source_digest=data["source_digest"],
                        python_cache_tag=data["python_cache_tag"], platform=data["platform"], ext_suffix=data.get("ext_suffix"),
                        dependencies=_dependencies(data.get("dependencies")), description=data.get("description"), inputs=_strings(data.get("inputs"), "inputs"),
-                       output=data.get("output", "Any"), build=_frozen_mapping(data.get("build")))
+                       output=data.get("output", "Any"), build=_frozen_mapping(data.get("build")),
+                       interface=data.get("interface"))
         except KeyError as exc:
             raise ManifestError(f"missing manifest field: {exc.args[0]}") from exc
         except ContractError as exc:
@@ -266,12 +292,16 @@ class Manifest:
             raise ManifestError(f"invalid manifest JSON: {exc}") from exc
 
     def to_mapping(self) -> dict[str, Any]:
-        return {"schema": self.schema, "task_id": self.task_id, "version": self.version, "backend": self.backend,
+        result = {"schema": self.schema, "task_id": self.task_id, "version": self.version, "backend": self.backend,
                 "module_leaf": self.module_leaf, "export": self.export, "artifact_name": self.artifact_name,
                 "artifact_sha256": self.artifact_sha256, "artifact_size": self.artifact_size, "source_digest": self.source_digest,
                 "python_cache_tag": self.python_cache_tag, "platform": self.platform, "ext_suffix": self.ext_suffix,
                 "dependencies": list(self.dependencies), "description": self.description, "inputs": list(self.inputs), "output": self.output,
                 "build": dict(self.build)}
+        if self.schema == 2:
+            from .interfaces import validate_interface
+            result["interface"] = validate_interface(self.interface)
+        return result
 
     def to_json_bytes(self) -> bytes:
         return (json.dumps(self.to_mapping(), sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("utf-8")
