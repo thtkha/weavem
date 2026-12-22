@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { STORAGE_KEY } from '../src/model';
+import { showMore } from './fixtures';
 
 const positions = [
   { id: 'sample', label: 'Sample sales', position: { x: 12, y: 251 } },
@@ -100,16 +101,27 @@ for (const width of [1280, 1440, 1920]) {
       await expect(page.getByTestId('task-node')).toHaveCount(4);
       if (kind === 'selected') await page.getByRole('button', { name: /^Forecast online,/ }).click();
       const savedDraft = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), STORAGE_KEY);
-      await expect.poll(savedDraft).toBeTruthy();
+      await expect.poll(savedDraft).toMatchObject({ name, viewport: saved.layout.viewport });
       if (camera !== 'open') {
         await page.getByRole('button', { name: 'Fit View', exact: true }).press('Enter');
         await expect(page.getByText('In sync', { exact: true })).toBeVisible();
+        // Font metrics can change Fit by a fraction of a pixel or leave it unchanged.
+        // Export reads the current draft before the debounced autosave catches up.
+        await showMore(page);
+        const downloadEvent = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'Export draft', exact: true }).click();
+        const download = await downloadEvent;
+        const fittedDraft = JSON.parse(await readFile(await download.path(), 'utf8'));
+        await expect.poll(savedDraft).toEqual(fittedDraft);
       }
+      expect(posts).toEqual([]);
       if (camera === 'fit-save') {
-        await expect.poll(async () => (await savedDraft())?.viewport).not.toEqual(saved.layout.viewport);
+        const fittedViewport = (await savedDraft()).viewport;
+        expect(fittedViewport).not.toEqual(saved.layout.viewport);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByRole('button', { name: 'Confirm save', exact: true }).click();
         await expect(page.getByText(`Saved flow ${name}`, { exact: true })).toBeVisible();
+        expect(saved.layout.viewport).toEqual(fittedViewport);
         expect(posts).toEqual([`/api/flows/${name}`, `/api/flows/${name}`]);
       }
       const beforeRun = posts.length;
