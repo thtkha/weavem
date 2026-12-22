@@ -27,18 +27,24 @@ using the signoff checks in DESIGN.md. Keep Phase 1 edits scoped to the shared
 rules, gallery and its verification. Editor, backend, public API and release
 changes require separate scope.
 
-Invoke the matching project skill explicitly from the Weavem root when the
-repo-local skills are present.
+Start Codex with its working directory inside the Weavem checkout and invoke
+the matching project skill when the repo-local skills are present. All four
+use the root PRODUCT.md and DESIGN.md.
 
-| Work | Skill |
-| --- | --- |
-| Visual design, tokens or component composition | `$weavem-ui-design` |
-| User tasks, interaction states or recovery | `$weavem-ux` |
-| Critique or audit of an existing surface | `$weavem-ui-review` |
-| Executable browser checks or gallery capture evidence | `$weavem-ui-testing` |
+| Work | Invoke | Skill file |
+| --- | --- | --- |
+| Approved visual composition and token application | `$weavem-ui-design` | `.agents/skills/weavem-ui-design/SKILL.md` |
+| Interactions, selection, feedback and recovery | `$weavem-ux` | `.agents/skills/weavem-ux/SKILL.md` |
+| Critique or audit of an existing surface | `$weavem-ui-review` | `.agents/skills/weavem-ui-review/SKILL.md` |
+| Executable verification and reproducible captures | `$weavem-ui-testing` | `.agents/skills/weavem-ui-testing/SKILL.md` |
 
-If a client lacks project skill discovery, read
-`.agents/skills/<skill-name>/SKILL.md` from the Weavem root for the selected
-workflow. If the skill files have yet to be integrated, follow the linked
-product and design documents and record that skill discovery was unavailable.
-External design resources are opt-in references under the project skills.
+Codex CLI 0.174.0 discovered all four skills from the Weavem root and `ui/`.
+The parent projects directory returned no Weavem skills. If the client lacks
+project skill discovery, read the matching file from the checkout. If the
+skill files have yet to be integrated, follow the product and design
+documents and record that the skills were unavailable.
+
+The integrated skills describe usage in `.agents/skills/README.md`, pin the
+external references in `.agents/skills/REFERENCES.md`, and document the opt-in
+Impeccable audit in
+`.agents/skills/weavem-ui-review/references/impeccable-audit.md`.
