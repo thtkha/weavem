@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 
-test('selected Expressive composition uses the approved olive palette on rendered surfaces', async ({ page }) => {
+test('workbench uses the Phase 1 palette on rendered surfaces', async ({ page }) => {
   await page.goto('/');
   await page.locator('[data-node-id="demo-normalize"]').click();
   const colors = await page.evaluate(() => {
@@ -15,12 +15,12 @@ test('selected Expressive composition uses the approved olive palette on rendere
       inputBorder: color('.toolbar-flow-name input', 'borderTopColor'),
     };
   });
-  expect(colors).toEqual({ canvas: 'rgb(12, 15, 9)', panel: 'rgb(8, 10, 6)', task: 'rgb(33, 40, 24)', run: 'rgb(144, 169, 110)', runInk: 'rgb(16, 20, 12)', metadata: 'rgb(198, 210, 180)', inputBorder: 'rgb(114, 132, 94)' });
+  expect(colors).toEqual({ canvas: 'rgb(21, 24, 22)', panel: 'rgb(28, 32, 29)', task: 'rgb(36, 41, 37)', run: 'rgb(144, 169, 110)', runInk: 'rgb(25, 33, 18)', metadata: 'rgb(174, 185, 175)', inputBorder: 'rgb(127, 139, 128)' });
 
 });
 
-test('Expressive toolbar control baselines and canvas actions align at supported widths', async ({ page }) => {
-  for (const width of [1100, 1280, 1600, 2512]) {
+test('toolbar control baselines and right-aligned execution remain usable at supported widths', async ({ page }) => {
+  for (const width of [1100, 1280, 1440, 1920, 2512]) {
     await page.setViewportSize({ width, height: 1100 });
     await page.goto('/');
     const geometry = await page.evaluate(() => {
@@ -28,18 +28,17 @@ test('Expressive toolbar control baselines and canvas actions align at supported
       const name = rect('.toolbar-flow-name input');
       const runInput = rect('.run-parameters input');
       const run = rect('.run-actions button');
-      const fullscreen = rect('.canvas-header .icon-button');
       const pickerStyle = getComputedStyle(document.querySelector('.flow-picker select')!);
       const controls = [...document.querySelectorAll('.toolbar-group-flow > .button, .flow-picker select')].map(element => element.getBoundingClientRect());
-      return { flowBaselineOffsets: controls.filter(control => control.top < name.bottom && control.bottom > name.top).map(control => Math.abs(control.bottom - name.bottom)), runInputGap: run.left - runInput.right, runBaselineOffset: Math.abs(run.bottom - runInput.bottom), runFullscreenOffset: Math.abs(run.right - fullscreen.right), pickerWeight: pickerStyle.fontWeight, runInputSize: getComputedStyle(document.querySelector('.run-parameters input')!).fontSize, overflow: document.documentElement.scrollWidth - innerWidth };
+      return { flowBaselineOffsets: controls.filter(control => control.top < name.bottom && control.bottom > name.top).map(control => Math.abs(control.bottom - name.bottom)), runInputGap: run.left - runInput.right, runBaselineOffset: Math.abs(run.bottom - runInput.bottom), runRightGutter: innerWidth - run.right, pickerWeight: pickerStyle.fontWeight, runInputSize: getComputedStyle(document.querySelector('.run-parameters input')!).fontSize, overflow: document.documentElement.scrollWidth - innerWidth };
     });
     expect(geometry.flowBaselineOffsets, `flow control baselines at ${width}px`).toEqual(geometry.flowBaselineOffsets.map(() => 0));
     expect(geometry.pickerWeight).toBe('650');
     expect(geometry.runInputSize).toBe('12px');
     expect(geometry.runInputGap, `run parameters remain grouped at ${width}px`).toBeLessThanOrEqual(24);
-    expect(geometry.runInputGap).toBeGreaterThanOrEqual(8);
+    expect(geometry.runInputGap).toBeGreaterThanOrEqual(6);
     expect(geometry.runBaselineOffset, `run control baseline at ${width}px`).toBeLessThanOrEqual(1);
-    expect(geometry.runFullscreenOffset, `run/fullscreen right edges at ${width}px`).toBeLessThanOrEqual(1);
+    expect(geometry.runRightGutter, `Run right gutter at ${width}px`).toBe(12);
     expect(geometry.overflow).toBeLessThanOrEqual(0);
   }
 });
@@ -47,6 +46,7 @@ test('Expressive toolbar control baselines and canvas actions align at supported
 test('selected wire field-path input uses the same themed control recipe as its selector', async ({ page }) => {
   await page.goto('/');
   await page.locator('.react-flow__edge').first().click({ force: true });
+  await page.locator('summary', { hasText: 'Advanced field path' }).click();
   const input = page.getByLabel('Upstream field path', { exact: true });
   const select = page.getByLabel('Upstream field', { exact: true });
   await expect(input).toBeVisible();

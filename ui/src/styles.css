@@ -107,7 +107,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font: 800 14px ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .catalog-badge, .provenance {
-  @apply text-caption leading-none py-[5px] px-[7px] border border-solid border-line rounded-full font-control uppercase tracking-[.07em] text-muted;
+  @apply text-caption leading-none py-[5px] px-[7px] border border-solid border-line rounded-full font-control uppercase tracking-[.07em] text-workbench-muted;
 }
 .draft-name {
   display: flex;
@@ -150,7 +150,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   min-width: 96px;
 }
 .button, .icon-button, .filters button, .add-task {
-  @apply border border-solid border-line rounded-control text-ink bg-control;
+  @apply border border-solid border-line rounded-editor-control text-ink bg-workbench-control;
   transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
 .button {
@@ -163,13 +163,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   @apply bg-control-hover border-line-hover;
 }
 .button.primary {
-  @apply text-on-accent bg-accent border-accent;
+  @apply text-workbench-on-accent bg-workbench-accent border-workbench-accent;
 }
 .button.primary:hover {
-  @apply bg-accent-hover border-accent-hover;
+  @apply bg-workbench-accent-hover border-workbench-accent-hover;
 }
 .button.secondary {
-  @apply bg-control text-soft border-secondary-line;
+  @apply bg-workbench-control text-soft border-secondary-line;
 }
 .wide {
   @apply w-full;
@@ -236,10 +236,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   @apply pt-5 px-[18px] pb-2 flex items-start justify-between gap-2.5;
 }
 .panel-heading h1,.panel-heading h2 {
-  @apply mt-[3px] mx-0 mb-0 text-title tracking-[-.01em];
+  @apply mt-[3px] mx-0 mb-0 text-heading tracking-[-.01em];
 }
 .eyebrow {
-  @apply uppercase tracking-[.095em] text-muted text-caption font-bold m-0;
+  @apply uppercase tracking-[.095em] text-workbench-muted text-caption font-bold m-0;
 }
 .library-count {
   padding: 0 18px;
@@ -248,7 +248,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   margin: 2px 0 17px;
 }
 .catalog-badge.demo {
-  @apply bg-control border-secondary-line text-soft;
+  @apply bg-workbench-control border-secondary-line text-soft;
 }
 .catalog-badge.project {
   background: #272832;
@@ -256,16 +256,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #bdc1ef;
 }
 .search,.field {
-  @apply grid gap-1.5 text-muted text-helper font-field;
+  @apply grid gap-1.5 text-workbench-muted text-helper font-field;
 }
 .search {
   padding: 0 18px;
 }
 .search input,.field input,.field textarea,.connection-add-form select {
-  @apply w-full text-ink bg-panel border border-solid border-control-line rounded-field p-[9px] resize-y;
+  @apply w-full text-ink bg-workbench-panel border border-solid border-control-line rounded-field p-[9px] resize-y;
 }
 .search input::placeholder,.field textarea::placeholder {
-  @apply text-muted;
+  @apply text-workbench-muted;
 }
 .filters {
   display: flex;
@@ -319,7 +319,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   @apply flex gap-[5px] flex-wrap;
 }
 .task-tags span {
-  @apply text-muted text-caption border border-solid border-line py-[3px] px-[5px] rounded-[4px];
+  @apply text-workbench-muted text-caption border border-solid border-line py-[3px] px-[5px] rounded-[4px];
 }
 .provenance.local {
   @apply text-soft border-local-line;
@@ -579,10 +579,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   @apply grid gap-1;
 }
 .metadata-list dt {
-  @apply text-muted text-helper font-field;
+  @apply text-workbench-muted text-helper font-field;
 }
 .metadata-list dd {
-  @apply m-0 text-muted text-helper leading-[1.45];
+  @apply m-0 text-workbench-muted text-helper leading-[1.45];
 }
 .mono-break {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -603,23 +603,23 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .inspector .field input, .inspector .field textarea, .inspector .connection-add-form select,
 .inspector .parameter-field input[type="text"], .inspector .parameter-field input[type="number"],
 .inspector .parameter-field select, .inspector .connection-row input {
-  @apply bg-panel border border-solid border-control-line rounded-field text-ink text-label p-2;
+  @apply bg-workbench-panel border border-solid border-control-line rounded-field text-ink text-label p-2;
 }
 .parameter-editor {
   @apply grid gap-3;
 }
 .parameter-editor textarea {
-  @apply w-full bg-panel text-ink border border-solid border-control-line rounded-field p-2;
+  @apply w-full bg-workbench-panel text-ink border border-solid border-control-line rounded-field p-2;
   min-width: 0;
 }
 .parameter-heading, .parameter-label {
-  @apply flex justify-between items-center gap-2 text-muted text-label font-field;
+  @apply flex justify-between items-center gap-2 text-workbench-muted text-label font-field;
 }
 .parameter-heading {
   @apply justify-end;
 }
 .parameter-mode {
-  @apply border-0 bg-transparent text-accent p-0 text-helper;
+  @apply border-0 bg-transparent text-workbench-accent p-0 text-helper;
 }
 .parameter-fields {
   @apply grid gap-3;
@@ -629,19 +629,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .parameter-json { min-height: 62px !important; }
 .parameter-unset {
-  @apply justify-self-start border-0 bg-transparent p-0 text-accent text-helper;
+  @apply justify-self-start border-0 bg-transparent p-0 text-workbench-accent text-helper;
 }
 .parameter-label small, .parameter-default {
-  @apply text-muted text-helper font-normal;
+  @apply text-workbench-muted text-helper font-normal;
 }
 .parameter-label label {
   @apply items-baseline inline-flex gap-1;
 }
 .parameter-label em {
-  @apply text-warning text-helper not-italic;
+  @apply text-workbench-warning text-helper not-italic;
 }
 .parameter-wired {
-  @apply text-muted text-helper m-0;
+  @apply text-workbench-muted text-helper m-0;
 }
 .parameter-wired strong {
   @apply text-ink;
@@ -688,7 +688,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .connection-add-form[hidden] { display: none; }
 .connection-add-form select { margin: 0; }
 .connection-empty {
-  @apply text-muted text-helper leading-[1.45] m-0;
+  @apply text-workbench-muted text-helper leading-[1.45] m-0;
 }
 .connection-row {
   border: 1px solid var(--color-line);
@@ -704,7 +704,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   margin-bottom: 5px;
 }
 .delete-button {
-  @apply text-danger-ink bg-transparent border border-solid border-danger rounded-field p-2 text-label;
+  @apply text-danger-ink bg-transparent border border-solid border-workbench-danger rounded-field p-2 text-label;
 }
 .inspector-content > .delete-button { margin-top: 4px; }
 .inspector .run-result { border: 0; display: grid; gap: 8px; margin: 0; padding: 0; }
@@ -839,7 +839,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .run-log pre, .run-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, monospace; color: var(--color-muted); }
 .run-result { margin-top: 16px; border-top: 1px solid var(--color-line); padding-top: 12px; }
 .button.danger {
-  @apply bg-danger border-danger text-ink;
+  @apply bg-danger-surface border-workbench-danger text-ink;
 }
 .button.danger:hover {
   @apply bg-danger-hover border-danger-hover;

@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, test, showMore } from './fixtures';
 
 test('undo redo and copying a selected node preserve the authored draft', async ({ page }) => {
   await page.goto('/');
@@ -41,12 +41,14 @@ test('declared upstream fields produce ordinary key paths and last run stays rea
     state: { runId: 'past-42', status: 'completed', nodes: {}, logs: '', result: 'sent to Alice' },
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByLabel('Open project flow').selectOption('customer_flow');
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.locator('[data-node-id="send"]').click();
   await page.getByLabel('Upstream field', { exact: true }).selectOption('["email"]');
+  await page.locator('summary', { hasText: 'Advanced field path' }).click();
   await expect(page.getByLabel('Upstream field path')).toHaveValue('["email"]');
   await page.getByLabel('Flow name', { exact: true }).fill('edited_flow');
   await page.getByRole('button', { name: 'Last run', exact: true }).click();
@@ -67,4 +69,20 @@ test('deleting several selected nodes is one undoable action', async ({ page }) 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('task-node')).toHaveCount(3);
   await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+});
+
+test('keyboard reconnect updates the selected wire, and inspector collapse preserves selection', async ({ page }) => {
+  await page.goto('/');
+  const edge = page.getByRole('button', { name: /Connection from Read documents to Normalize text/ });
+  await edge.focus();
+  await edge.press('Enter');
+  const inspector = page.getByRole('complementary', { name: 'Node inspector' });
+  await inspector.getByText('Reconnect', { exact: true }).press('Enter');
+  await inspector.getByRole('combobox', { name: 'Target task', exact: true }).selectOption('demo-count');
+  await inspector.getByRole('button', { name: 'Reconnect tasks' }).press('Enter');
+  await expect(page.getByRole('button', { name: /Connection from Read documents to Count words/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Hide inspector' }).press('Enter');
+  await expect(inspector).toBeHidden();
+  await page.getByRole('button', { name: 'Show inspector' }).press('Enter');
+  await expect(inspector).toContainText('Read documents → Count words');
 });

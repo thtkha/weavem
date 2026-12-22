@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { test as base, type Page } from '@playwright/test';
 import { createDemoDraft } from './fixtures/demo';
 import { STORAGE_KEY } from '../src/model';
 
@@ -23,3 +23,16 @@ export const test = base.extend({
 });
 export { expect } from '@playwright/test';
 export type { Page, Locator } from '@playwright/test';
+
+export async function showMore(page: Page) {
+  const menu = page.locator('details.toolbar-overflow');
+  if (await menu.getAttribute('open') === null) await menu.locator('summary').click();
+}
+
+export const unchangedSaveReview = { allowed: true, changes: [], affectedFlows: [] };
+
+export async function saveDraft(page: Page) {
+  const name = await page.getByLabel('Flow name', { exact: true }).inputValue();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await base.expect(page.getByText(`Saved flow ${name}`, { exact: true })).toBeVisible();
+}

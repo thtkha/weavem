@@ -90,27 +90,20 @@ function ParameterField({
           <input
             id={`parameter-${field.name}`}
             type="number"
+            step="any"
             disabled={disabled}
             value={typeof current === 'number' ? current : ''}
             placeholder={defaultText}
-            onChange={(event) => event.target.value === '' ? onRemove(field.name) : onUpdate(field.name, Number(event.target.value))}
+            onChange={(event) => {
+              if (Number.isFinite(event.currentTarget.valueAsNumber)) onUpdate(field.name, event.currentTarget.valueAsNumber);
+              else if (!event.currentTarget.validity.badInput) onRemove(field.name);
+            }}
           />
           <button type="button" className="parameter-unset" disabled={disabled || !hasValue} onClick={() => onRemove(field.name)}>{unsetLabel(field)}</button>
         </>;
         break;
       case 'string':
-        control = choices?.every((choice) => typeof choice === 'string') ? <>
-          <select id={`parameter-${field.name}`} disabled={disabled}
-            value={!hasValue ? '__default__' : typeof current === 'string' && choices.includes(current) ? current : '__custom__'}
-            onChange={(event) => {
-              if (event.target.value === '__default__') onRemove(field.name);
-              else if (event.target.value !== '__custom__') onUpdate(field.name, event.target.value);
-            }}>
-            <option value="__default__">{unsetLabel(field)}</option>
-            {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-            {hasValue && (typeof current !== 'string' || !choices.includes(current)) && <option value="__custom__">Use JSON editor</option>}
-          </select>
-        </> : <>
+        control = <>
           <input
             id={`parameter-${field.name}`}
             type="text"
@@ -191,6 +184,7 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
     }
   };
   const canGuide = fields.length > 0;
+  const unknownNames = Object.keys(parsed.value ?? {}).filter((name) => !fields.some((field) => field.name === name));
   const unresolvedJson = Object.keys(jsonDrafts).length > 0 || Object.keys(jsonErrors).length > 0;
 
   useEffect(() => { onPendingChange(unresolvedJson); }, [onPendingChange, unresolvedJson]);
@@ -199,7 +193,7 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
     {canGuide && <div className="parameter-heading"><button type="button" className="parameter-mode" disabled={disabled || unresolvedJson} onClick={() => setGuided((current) => !current)}>{guided ? 'Edit JSON' : 'Guided fields'}</button></div>}
     {guided && unresolvedJson && <p className="parameter-error" role="alert">Finish or clear the JSON field before switching views or running.</p>}
     {guided && canGuide && parsed.value ? <div className="parameter-fields">
-      <p className="field-help">Suggestions from {hints?.origin === 'source' ? 'the local source signature' : 'descriptive metadata'}; runtime remains authoritative.</p>
+      <p className="field-help">{hints?.origin === 'source' ? 'From the callable signature' : 'Suggested by task metadata'}</p>
       {hints?.description && <p className="field-help">{hints.description}</p>}
       {fields.map((field) => {
         const current = parsed.value[field.name];
@@ -222,6 +216,7 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
           onJsonUnset={(name) => { remove(name); clearJsonState(name); }}
         />;
       })}
+      {!!unknownNames.length && <p className="field-help">Additional saved arguments in JSON <code>{unknownNames.join(', ')}</code></p>}
     </div> : <>
       <textarea className="code-area" aria-label="Draft parameters" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} spellCheck={false} aria-describedby="parameter-help" />
       {parsed.error && <p className="parameter-error" role="alert">{parsed.error}</p>}

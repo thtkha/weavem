@@ -1,5 +1,5 @@
 import { themeColor } from './theme';
-import { expect, test, type Page } from './fixtures';
+import { expect, test, showMore, saveDraft, unchangedSaveReview, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import { STORAGE_KEY } from '../src/model';
 import { createDemoDraft } from './fixtures/demo';
@@ -26,6 +26,7 @@ async function replace(page: Page) {
 async function mockFlowSave(page: Page) {
   await page.route('**/api/flows/**', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
+    if (route.request().postDataJSON().mode === 'review') return route.fulfill({ json: unchangedSaveReview });
     const name = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1) ?? 'flow');
     await route.fulfill({ json: { name, revision: 'test-r1', editable: true } });
   });
@@ -75,11 +76,13 @@ test('connects an explicit project and displays completed run results', async ({
   await page.route('**/api/runs', async (route) => route.fulfill({ json: { runId: 'run-1', status: 'running' } }));
   await mockFlowSave(page);
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await expect(page.getByText('Project metadata', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
   nodeId = (await page.getByTestId('task-node').first().getAttribute('data-node-id'))!;
+  await saveDraft(page);
   await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeEnabled();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
@@ -100,10 +103,12 @@ test('reconnecting to the same project renews session without replacing the draf
     bindings: Object.fromEntries(snapshot.tasks.map((task: { path: string }) => [`local:${task.path}`, 'normalize'])),
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
   await expect(page.getByTestId('task-node')).toHaveCount(1);
+  await showMore(page);
   await page.getByRole('button', { name: 'Refresh project', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('task-node')).toHaveCount(1);
@@ -123,6 +128,7 @@ test('guided parameters preserve empty strings, false, defaults, and JSON drafts
     ] } },
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
@@ -168,6 +174,7 @@ test('guided fields track canvas wiring and become editable after disconnection'
     name: 'wired_parameters', revision: 'r1', editable: true, graph, layout: null,
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByLabel('Open project flow', { exact: true }).selectOption('wired_parameters');
@@ -199,10 +206,10 @@ async function connectRunnableProject(page: Page) {
   } }));
   await mockFlowSave(page);
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
-  page.once('dialog', (dialog) => dialog.accept());
 }
 
 test('a failed run reports backend error and skipped work without executing stale parameters', async ({ page }) => {
@@ -221,10 +228,11 @@ test('a failed run reports backend error and skipped work without executing stal
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
   nodeIds = await page.getByTestId('task-node').evaluateAll((items) => items.map((item) => item.getAttribute('data-node-id')!));
   await page.getByRole('textbox', { name: 'Draft parameters', exact: true }).fill('{"text":"changed but not applied"}');
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Apply the edited parameters');
   expect(starts).toBe(0);
   await page.getByRole('button', { name: 'Apply parameters', exact: true }).click();
+  await saveDraft(page);
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
   await expect.poll(() => polls).toBeGreaterThan(0);
   await expect(page.getByRole('region', { name: 'Run log' })).toContainText('summarize skipped');
@@ -234,7 +242,7 @@ test('a failed run reports backend error and skipped work without executing stal
   expect(starts).toBe(1);
 });
 
-test('an unmapped wire is blocked before any run request', async ({ page }) => {
+test('an unmapped wire blocks the first save and leaves Run unavailable', async ({ page }) => {
   let starts = 0;
   await page.route('**/api/runs', async (route) => { if (route.request().method() !== 'POST') return route.fallback(); starts += 1; await route.fulfill({ json: { runId: 'unexpected', status: 'running' } }); });
   await connectRunnableProject(page);
@@ -245,12 +253,13 @@ test('an unmapped wire is blocked before any run request', async ({ page }) => {
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down(); await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 }); await page.mouse.up();
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('target argument');
+  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
   expect(starts).toBe(0);
 });
 
-test('an active run locks mutation, supports cancellation, and clears results on a later edit', async ({ page }) => {
+test('an active run locks mutation, supports cancellation, and keeps run evidence on a later edit', async ({ page }) => {
   let cancelled = false;
   await page.route('**/api/runs', async (route) => { if (route.request().method() !== 'POST') return route.fallback(); await route.fulfill({ json: { runId: 'run-cancel', status: 'running' } }); });
   await page.route('**/api/runs/run-cancel/cancel', async (route) => { cancelled = true; await route.fulfill({ json: {} }); });
@@ -258,15 +267,16 @@ test('an active run locks mutation, supports cancellation, and clears results on
     runId: 'run-cancel', status: cancelled ? 'cancelled' : 'running', logs: cancelled ? 'cancelled' : 'running', nodes: {},
   } }));
   await connectRunnableProject(page);
+  await saveDraft(page);
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cancel run', exact: true })).toBeVisible();
   const cancel = page.getByRole('button', { name: 'Cancel run', exact: true });
   await page.mouse.move(0, 0);
-  await expect(cancel).toHaveCSS('background-color', await themeColor(page, '--color-danger'));
+  await expect(cancel).toHaveCSS('background-color', await themeColor(page, '--color-danger-bg'));
   await expect(cancel).toHaveCSS('color', await themeColor(page, '--color-ink'));
   await expect(cancel.locator('svg')).toHaveCSS('color', await themeColor(page, '--color-ink'));
   await cancel.hover();
-  await expect(cancel).toHaveCSS('background-color', await themeColor(page, '--color-danger-hover'));
+  await expect(cancel).toHaveCSS('background-color', await themeColor(page, '--color-hover'));
   await expect(cancel).toHaveCSS('color', await themeColor(page, '--color-ink'));
   await expect(page.getByLabel('Flow name', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Add task / }).first()).toBeDisabled();
@@ -275,7 +285,7 @@ test('an active run locks mutation, supports cancellation, and clears results on
   await expect(page.getByRole('region', { name: 'Run log' })).toContainText('cancelled');
   await openInspectorDetails(page);
   await page.getByLabel('Node label', { exact: true }).fill('after run');
-  await expect(page.getByRole('region', { name: 'Run log' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Run log' })).toContainText('Your current draft or saved revision has changed');
 });
 
 test('submission locks the draft before a delayed run request returns', async ({ page }) => {
@@ -286,6 +296,7 @@ test('submission locks the draft before a delayed run request returns', async ({
     starts += 1; await delayed; await route.fulfill({ json: { runId: 'run-delayed', status: 'cancelled' } });
   });
   await connectRunnableProject(page);
+  await saveDraft(page);
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
   await expect(page.getByLabel('Flow name', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
@@ -299,6 +310,7 @@ test('a bridge error returned while polling is shown verbatim', async ({ page })
   await page.route('**/api/runs', async (route) => { if (route.request().method() !== 'POST') return route.fallback(); await route.fulfill({ json: { runId: 'run-lost', status: 'running' } }); });
   await page.route('**/api/runs/run-lost', async (route) => route.fulfill({ status: 401, json: { error: 'Execution bridge session expired' } }));
   await connectRunnableProject(page);
+  await saveDraft(page);
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Execution bridge session expired');
 });
@@ -376,7 +388,7 @@ test('collapsible inspector keeps pending parameter edits and exposes details de
   await node(page, 'demo-count').click();
   const inspector = page.getByRole('complementary', { name: 'Node inspector', exact: true });
   const sections = inspector.locator('details.inspector-section');
-  await expect(sections.locator('summary')).toHaveText(['Parameters', 'Connections', 'Details']);
+  await expect(sections.locator(':scope > summary')).toHaveText(['Parameters', 'Connections', 'Details']);
   await expect(sections.nth(0)).toHaveAttribute('open', '');
   await expect(sections.nth(1)).toHaveAttribute('open', '');
   await expect(sections.nth(2)).not.toHaveAttribute('open', '');
@@ -417,12 +429,12 @@ test('wires retain distinct selected and keyboard-focused styling', async ({ pag
   const path = edge.locator('.react-flow__edge-path');
   await expect(path).toHaveCSS('stroke', await themeColor(page, '--color-accent'));
   await edge.focus();
-  await expect(path).toHaveCSS('stroke', 'rgb(85, 85, 85)');
+  await expect(path).toHaveCSS('stroke', await themeColor(page, '--color-focus'));
   await node(page, 'demo-normalize').click();
   await expect(path).toHaveCSS('stroke', await themeColor(page, '--color-accent'));
   await page.getByRole('button', { name: 'Select connection from Read documents' }).click();
   await expect(edge).toHaveClass(/selected/);
-  await expect(path).toHaveCSS('stroke', 'rgb(85, 85, 85)');
+  await expect(path).toHaveCSS('stroke', await themeColor(page, '--color-focus'));
 });
 
 test('dragged wires and the outgoing add control stay synchronized', async ({ page }) => {
@@ -432,6 +444,7 @@ test('dragged wires and the outgoing add control stay synchronized', async ({ pa
   await outgoing.getByRole('button', { name: 'Add connection', exact: true }).click();
   const target = outgoing.getByLabel('Add connection target', { exact: true });
   const option = target.locator('option[value="demo-normalize"]');
+  const originalId = 'demo-edge-read-normalize';
   await expect(option).toHaveJSProperty('disabled', true);
   await expect(option).toContainText('connected');
   await outgoing.getByRole('button', { name: 'Delete connection to Normalize text', exact: true }).click();
@@ -448,7 +461,7 @@ test('dragged wires and the outgoing add control stay synchronized', async ({ pa
   await expect(option).toHaveJSProperty('disabled', true);
   await expect(target).toHaveValue('');
   await expect(outgoing.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
-  await expect.poll(async () => (await stored(page))?.edges.filter((edge) => edge.source === 'demo-read' && edge.target === 'demo-normalize').length).toBe(1);
+  await expect.poll(async () => (await stored(page))?.edges.filter((edge) => edge.source === 'demo-read' && edge.target === 'demo-normalize' && edge.id !== originalId).length).toBe(1);
 
   const edge = (await stored(page))!.edges.find((edge) => edge.source === 'demo-read' && edge.target === 'demo-normalize')!;
   const updater = page.locator(`.react-flow__edge[data-id="${edge.id}"] .react-flow__edgeupdater-target`);
@@ -507,8 +520,8 @@ test('wires meet solid port dots without a dark gap at different zoom levels', a
     const target = node(page, 'demo-normalize').getByLabel('Draft input', { exact: true });
     for (const handle of [source, target]) {
       await expect(handle).toHaveCSS('border-width', '0px');
-      await expect(handle).toHaveCSS('width', '13px');
-      await expect(handle).toHaveCSS('height', '13px');
+      await expect(handle).toHaveCSS('width', '12px');
+      await expect(handle).toHaveCSS('height', '12px');
       await expect(handle).toHaveCSS('background-color', await themeColor(page, '--color-accent'));
     }
     const edge = page.locator('.react-flow__edge[data-id="demo-edge-read-normalize"] .react-flow__edge-path');
@@ -589,6 +602,7 @@ test('export and reopen preserve neutral data, configuration and viewport', asyn
   await page.locator('.react-flow__controls-fitview').click();
   await expect.poll(async () => (await stored(page))?.nodes[0].notes).toBe('Portable draft');
   const downloadEvent = page.waitForEvent('download');
+  await showMore(page);
   await page.getByRole('button', { name: 'Export draft', exact: true }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toMatch(/\.weavem-draft\.json$/);
@@ -598,6 +612,7 @@ test('export and reopen preserve neutral data, configuration and viewport', asyn
   expect(exported.nodes[0]).not.toHaveProperty('data');
   await clear(page);
   const chooser = page.waitForEvent('filechooser');
+  await showMore(page);
   await page.getByRole('button', { name: 'Open draft', exact: true }).click();
   await (await chooser).setFiles({ name: 'saved.weavem-draft.json', mimeType: 'application/json', buffer: Buffer.from(text) });
   await replace(page);
@@ -609,6 +624,7 @@ test('export and reopen preserve neutral data, configuration and viewport', asyn
 test('real SDK metadata imports tasks, not a reconstructed Python flow', async ({ page }) => {
   await page.goto('/');
   const chooser = page.waitForEvent('filechooser');
+  await showMore(page);
   await page.getByRole('button', { name: 'Import metadata', exact: true }).click();
   await (await chooser).setFiles(metadataFile);
   await replace(page);
@@ -655,6 +671,7 @@ test('quota failure is visible and still allows export', async ({ page }) => {
   await page.getByLabel('Flow name', { exact: true }).fill('Storage check');
   await expect(page.getByRole('alert')).toContainText('Could not save draft');
   const download = page.waitForEvent('download');
+  await showMore(page);
   await page.getByRole('button', { name: 'Export draft', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.json$/);
 });
@@ -733,6 +750,7 @@ test('unavailable browser storage does not prevent editing or exporting', async 
   await expect(page.getByRole('alert')).toContainText('Browser storage is unavailable');
   await expect(page.getByTestId('task-node')).toHaveCount(0);
   const download = page.waitForEvent('download');
+  await showMore(page);
   await page.getByRole('button', { name: 'Export draft', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.json$/);
 });
@@ -756,6 +774,7 @@ test('JSON pending state spans fields and guided values follow raw JSON edits', 
     await route.fulfill({ status: 400, json: { error: 'Unexpected run request' } });
   });
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
@@ -767,7 +786,7 @@ test('JSON pending state spans fields and guided values follow raw JSON edits', 
   await b.focus();
   await b.blur();
   await expect(page.getByRole('button', { name: 'Edit JSON', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Apply the edited parameters' })).toBeVisible();
   expect(starts).toBe(0);
 
@@ -816,7 +835,7 @@ test('replaces the header fit control with canvas fullscreen while retaining Rea
   const fullscreen = page.getByRole('button', { name: 'Enter canvas fullscreen', exact: true });
   await fullscreen.click();
   await expect(page.getByRole('button', { name: 'Exit canvas fullscreen', exact: true })).toBeVisible();
-  expect(await page.locator('.canvas-area').evaluate((element) => document.fullscreenElement === element)).toBe(true);
+  expect(await page.locator('.canvas-stack').evaluate((element) => document.fullscreenElement === element)).toBe(true);
   await expect(page.locator('.canvas-area').getByRole('button', { name: 'Run flow', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Exit canvas fullscreen', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Enter canvas fullscreen', exact: true })).toBeVisible();
@@ -846,14 +865,14 @@ test('pointer resizing honors both panel bounds and retains a 430px canvas after
   await page.screenshot({ path: info.outputPath('inspector-narrow.png'), fullPage: true });
 });
 
-test('anchors the unified toolbar to default canvas bounds independently of panel resizing', async ({ page }) => {
+test('keeps the Run control right-aligned as canvas panels resize', async ({ page }) => {
   await page.goto('/');
   const run = page.getByRole('button', { name: 'Run flow', exact: true });
   const aligned = async () => {
     await expect.poll(() => page.evaluate(() => {
       const button = document.querySelector('.run-actions button')!.getBoundingClientRect();
       const toolbar = document.querySelector('.editor-toolbar')!.getBoundingClientRect();
-      return Math.abs(button.right - (toolbar.right - 16));
+      return Math.abs(button.right - (toolbar.right - 12));
     })).toBeLessThanOrEqual(1);
     const button = (await run.boundingBox())!;
     expect(button.x).toBeGreaterThanOrEqual(0);
@@ -866,8 +885,7 @@ test('anchors the unified toolbar to default canvas bounds independently of pane
   };
   const initial = await page.locator('.editor-toolbar').boundingBox();
   const canvas = (await page.locator('.canvas-area').boundingBox())!;
-  expect(initial!.x).toBeCloseTo(canvas.x, 0);
-  expect(initial!.width).toBeCloseTo(canvas.width, 0);
+  expect(initial!.width).toBeGreaterThan(canvas.width);
   await aligned();
   const inspector = page.getByRole('separator', { name: 'Resize inspector' });
   await inspector.focus();
@@ -889,8 +907,7 @@ test('anchors the unified toolbar to default canvas bounds independently of pane
   await page.setViewportSize({ width: 2512, height: 1282 });
   await aligned();
   const wide = (await page.locator('.editor-toolbar').boundingBox())!;
-  expect(wide.x).toBeCloseTo(280, 0);
-  expect(wide.x + wide.width).toBeCloseTo(2512 - 308 - 8, 0);
+  expect(wide.x + wide.width).toBeCloseTo(2512, 0);
 });
 
 test('task library cards show a hand cursor without changing their add action', async ({ page }) => {
@@ -920,8 +937,8 @@ test('shared run control keeps the compact toolbar spacing', async ({ page }) =>
   await page.setViewportSize({ width: 1200, height: 750 });
   await page.goto('/');
   const run = page.getByRole('button', { name: 'Run flow', exact: true });
-  await expect(run).toHaveCSS('min-height', '32px');
+  await expect(run).toHaveCSS('min-height', '34px');
   await expect(run).toHaveCSS('min-width', '96px');
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await expect(run).toHaveCSS('min-height', '32px');
+  await expect(run).toHaveCSS('min-height', '34px');
 });

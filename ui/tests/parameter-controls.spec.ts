@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, showMore, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import { STORAGE_KEY } from '../src/model';
 import type { EditorDraft } from '../src/types';
@@ -32,6 +32,7 @@ test('guided number fields preserve zero and expose default and required context
   } }));
 
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();

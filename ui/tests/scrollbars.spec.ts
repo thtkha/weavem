@@ -1,5 +1,5 @@
 import { themeColor } from './theme';
-import { expect, test, type Locator } from './fixtures';
+import { expect, test, showMore, saveDraft, unchangedSaveReview, type Locator } from './fixtures';
 import { readFile } from 'node:fs/promises';
 
 // Headless Chromium hides native scrollbars by default, including their hit targets.
@@ -14,7 +14,7 @@ async function expectCustomScrollbar(element: Locator, color: string) {
 }
 
 test('panels and JSON fields retain native scrolling with matching slim scrollbars', async ({ page }, info) => {
-  await page.setViewportSize({ width: 1400, height: 650 });
+  await page.setViewportSize({ width: 1400, height: 430 });
   await page.goto('/');
   const library = page.getByRole('complementary', { name: 'Task library' });
   const inspector = page.getByRole('complementary', { name: 'Node inspector' });
@@ -52,6 +52,8 @@ test('run logs use the same scrollbar and forced colors restore system styling',
     bindings: Object.fromEntries(metadata.tasks.map((task: { path: string }) => [`local:${task.path}`, 'normalize'])),
   } }));
   await page.route('**/api/flows/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    if (route.request().postDataJSON().mode === 'review') return route.fulfill({ json: unchangedSaveReview });
     const name = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1) ?? 'flow');
     await route.fulfill({ json: { name, revision: 'scroll-r1', editable: true } });
   });
@@ -60,13 +62,16 @@ test('run logs use the same scrollbar and forced colors restore system styling',
     runId: 'scroll-test', status: 'completed', nodes: {}, logs: 'A line of output\n'.repeat(100),
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
-  page.once('dialog', (dialog) => dialog.accept());
+  await saveDraft(page);
   await page.getByRole('button', { name: 'Run flow', exact: true }).click();
-  const log = page.getByRole('region', { name: 'Run log', exact: true });
+  const log = page.locator('#run-dock');
+  await log.locator('summary', { hasText: 'Run log' }).click();
   await expect(log).toContainText('A line of output');
+  await page.mouse.move(0, 0);
   await expectCustomScrollbar(log, await themeColor(page, '--color-scrollbar'));
   await log.hover(); await page.mouse.wheel(0, 400);
   await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);

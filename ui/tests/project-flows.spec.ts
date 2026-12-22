@@ -1,5 +1,5 @@
 import { themeColor } from './theme';
-import { expect, test } from './fixtures';
+import { expect, test, showMore, unchangedSaveReview } from './fixtures';
 import { readFile } from 'node:fs/promises';
 
 const metadataFile = new URL('./metadata.json', import.meta.url).pathname;
@@ -13,13 +13,17 @@ async function projectSession() {
   };
 }
 
-test('saves an ordinary project flow before running it, without a native confirmation popup', async ({ page }) => {
+test('requires explicit save review, then runs the saved revision without saving draft edits', async ({ page }) => {
   const session = await projectSession();
   const saves: unknown[] = [];
   let postedRun: unknown;
   await page.route('**/api/session', (route) => route.fulfill({ json: session }));
   await page.route('**/api/flows/visual_flow', async (route) => {
-    saves.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    saves.push(body);
+    if (body.mode === 'review') {
+      return route.fulfill({ json: { ...unchangedSaveReview, reviewToken: 'reviewed', changes: [{ path: 'visual_flow.py', diff: '+from weavem import flow' }] } });
+    }
     await route.fulfill({ json: { name: 'visual_flow', revision: 'r1', editable: true } });
   });
   await page.route('**/api/runs', async (route) => {
@@ -28,19 +32,35 @@ test('saves an ordinary project flow before running it, without a native confirm
   });
 
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
   await page.getByLabel('Flow name', { exact: true }).fill('visual_flow');
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  const run = page.getByRole('button', { name: 'Run flow', exact: true });
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-  await expect.poll(() => saves.length).toBe(1);
+  const review = page.getByRole('dialog', { name: 'Review project changes' });
+  await expect(review).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  expect(saves).toHaveLength(1);
+  expect(postedRun).toBeUndefined();
+  await review.getByRole('button', { name: 'Confirm save' }).click();
+  await expect.poll(() => saves.length).toBe(2);
   expect(saves[0]).toMatchObject({
+    mode: 'review',
     expectedRevision: null,
     graph: { kind: 'weavem.graph', schema: 1, name: 'visual_flow', nodes: [{ taskKey: expect.any(String) }] },
     layout: { schema: 1, nodes: [{ position: expect.any(Object) }] },
   });
+  expect(saves[1]).toMatchObject({ reviewToken: 'reviewed', expectedRevision: null });
+  await expect(run).toBeEnabled();
+  await page.getByLabel('Flow name', { exact: true }).fill('unsaved_name');
+  await run.click();
   await expect.poll(() => postedRun).toEqual({ flowName: 'visual_flow', revision: 'r1', params: {} });
+  expect(saves).toHaveLength(2);
+  await expect(page.getByLabel('Flow name', { exact: true })).toHaveValue('unsaved_name');
 });
 
 test('opens source-only flows as runnable but not visually rewritable', async ({ page }) => {
@@ -56,6 +76,7 @@ test('opens source-only flows as runnable but not visually rewritable', async ({
   });
 
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByLabel('Open project flow', { exact: true }).selectOption('handwritten');
@@ -74,11 +95,13 @@ test('a delayed manual save locks editing and does not permit a concurrent save'
   const delayed = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/session', (route) => route.fulfill({ json: session }));
   await page.route('**/api/flows/new_flow', async (route) => {
+    if (route.request().postDataJSON().mode === 'review') return route.fulfill({ json: unchangedSaveReview });
     saves += 1;
     await delayed;
     await route.fulfill({ json: { name: 'new_flow', revision: 'r1', editable: true } });
   });
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
@@ -95,8 +118,11 @@ test('a delayed manual save locks editing and does not permit a concurrent save'
 test('Save as updates the visible flow name only after the new flow is saved', async ({ page }) => {
   const session = await projectSession();
   await page.route('**/api/session', (route) => route.fulfill({ json: session }));
-  await page.route('**/api/flows/renamed_flow', (route) => route.fulfill({ json: { name: 'renamed_flow', revision: 'r2', editable: true } }));
+  await page.route('**/api/flows/renamed_flow', (route) => route.fulfill({
+    json: route.request().postDataJSON().mode === 'review' ? unchangedSaveReview : { name: 'renamed_flow', revision: 'r2', editable: true },
+  }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
@@ -124,10 +150,12 @@ test('active-run attachment waits for replacement confirmation', async ({ page }
     graph: { kind: 'weavem.graph', schema: 1, name: 'running_flow', nodes: [], edges: [] },
   } }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByText('Synthetic document pipeline', { exact: true })).toBeVisible();
+  await expect(page.locator('.library-count')).toContainText('Synthetic document pipeline');
   expect(runFetches).toBe(0);
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await expect.poll(() => runFetches).toBeGreaterThan(0);
@@ -138,6 +166,7 @@ test('Save as traps focus, reports validation inside the dialog and restores foc
   const session = await projectSession();
   await page.route('**/api/session', route => route.fulfill({ json: session }));
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
@@ -170,13 +199,14 @@ test('run polling waits for the previous response and stops after completion', a
     await route.fulfill({ json: { runId: 'serial-run', status: number >= 3 ? 'completed' : 'running', flowName: 'running_flow', revision: 'r1', nodes: {}, logs: '' } });
   });
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await expect.poll(() => requests).toBe(2);
   await page.waitForTimeout(700);
   expect(requests).toBe(2);
   release();
-  await expect(page.getByRole('region', { name: 'Run log', exact: true }).getByRole('heading')).toHaveText('completed');
+  await expect(page.getByRole('region', { name: 'Run log', exact: true }).getByRole('heading', { level: 2 })).toHaveText('Run completed');
   await page.waitForTimeout(700);
   expect(requests).toBe(3);
 });
@@ -193,6 +223,7 @@ test('Save as cannot be dismissed while its pending save can still fail', async 
     await route.fulfill({ status: 500, json: { error: 'Simulated save failure' } });
   });
   await page.goto('/');
+  await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
   await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { JsonValue, ParameterHint, ValuePreview } from './types';
 import { Button } from './components/Button';
 
@@ -14,28 +14,62 @@ function declaredPaths(fields: ParameterHint[], path: Path = [], depth = 0): Pat
   if (depth >= 6) return [];
   return fields.flatMap((field) => { const next = [...path, field.name]; return [next, ...declaredPaths(field.fields ?? [], next, depth + 1)]; }).slice(0, 100);
 }
+function fieldLabel(path: Path): string {
+  return path.map((part, index) => {
+    if (typeof part === 'string' && /^[A-Za-z_]\w*$/.test(part)) return index ? `.${part}` : part;
+    return `[${JSON.stringify(part)}]`;
+  }).join('');
+}
+
 export function FieldMapping({ path, fields = [], observed, runId, disabled, onApply }: {
   path?: Path; fields?: ParameterHint[]; observed?: ValuePreview; runId?: string; disabled: boolean; onApply: (path: Path) => void;
 }) {
   const [text, setText] = useState(JSON.stringify(path ?? []));
   const [error, setError] = useState('');
+  const [advanced, setAdvanced] = useState(false);
+  const disclosure = useRef<HTMLElement>(null);
+  const current = JSON.stringify(path ?? []);
+  const declared = declaredPaths(fields);
+  const recognized = new Set(declared.map((item) => JSON.stringify(item)));
+  const observedFields = observed?.kind === 'json' && !observed.truncated && observed.value !== undefined
+    ? observedPaths(observed.value).filter((item) => !recognized.has(JSON.stringify(item))) : [];
+  const listed = current === '[]' || recognized.has(current) || observedFields.some((item) => JSON.stringify(item) === current);
+  const closeAdvanced = () => { setAdvanced(false); setText(current); setError(''); };
   const apply = () => {
     try {
       const parsed: unknown = JSON.parse(text);
       if (!Array.isArray(parsed) || parsed.length > 32 || parsed.some((part) => typeof part !== 'string' && !(typeof part === 'number' && Number.isSafeInteger(part) && part >= 0))) throw new Error('Use an array of string keys or non-negative integer indexes.');
-      onApply(parsed as Path); setError('');
-    } catch (cause) { setError(String(cause)); }
+      onApply(parsed as Path);
+      setAdvanced(false);
+      setError('');
+      disclosure.current?.focus();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
   return <section aria-label="Upstream field mapping">
-    <label>Upstream value<select aria-label="Upstream field" disabled={disabled} value="" onChange={(event) => { if (event.target.value) { const next = JSON.parse(event.target.value) as Path; setText(JSON.stringify(next)); onApply(next); } }}>
-      <option value="">Choose a field or use the whole result</option><option value="[]">Whole result</option>
-      {declaredPaths(fields).map((item) => <option key={`d:${JSON.stringify(item)}`} value={JSON.stringify(item)}>Declared: {JSON.stringify(item)}</option>)}
-      {observed?.kind === 'json' && !observed.truncated && observed.value !== undefined && observedPaths(observed.value).map((item) => <option key={`o:${JSON.stringify(item)}`} value={JSON.stringify(item)}>Observed: {JSON.stringify(item)}</option>)}
+    <label>Upstream field<select aria-label="Upstream field" disabled={disabled} value={current} onChange={(event) => {
+      const next = JSON.parse(event.target.value) as Path;
+      onApply(next);
+      setText(JSON.stringify(next));
+      setError('');
+    }}>
+      <option value="[]">Whole result</option>
+      {!listed && <option value={current}>{fieldLabel(path ?? [])} (custom path, unknown)</option>}
+      {!!declared.length && <optgroup label="Recognized">{declared.map((item) => <option key={JSON.stringify(item)} value={JSON.stringify(item)}>{fieldLabel(item)}</option>)}</optgroup>}
+      {!!observedFields.length && <optgroup label="Observed">{observedFields.map((item) => <option key={JSON.stringify(item)} value={JSON.stringify(item)}>{fieldLabel(item)}</option>)}</optgroup>}
     </select></label>
-    {observed && <p className="field-help">Observed in run {runId}; example data, not a guarantee.{observed.truncated ? ' Sample truncated; observed field suggestions are unavailable.' : ''}</p>}
-    {!fields.length && !observed && <p className="field-help">Output fields unknown. Supply a path manually or run explicitly for a sample.</p>}
-    <label>Field path (JSON)<input aria-label="Upstream field path" disabled={disabled} value={text} onChange={(event) => setText(event.target.value)} placeholder={'["customer", "email"]'} /></label>
-    <p className="field-help">[] passes the whole result. String keys and non-negative list indexes only.</p>
-    <Button disabled={disabled} onClick={apply}>Apply field path</Button>{error && <p role="alert">{error}</p>}
+    {!!observedFields.length && <p className="field-help" title={runId}>Observed in run <code>{runId?.slice(0, 12)}</code>. Fields can vary between runs.</p>}
+    {!declared.length && !observedFields.length && <p className="field-help">Output fields unknown.{observed?.truncated ? ' The recorded result was truncated.' : ''}</p>}
+    <details open={advanced} onToggle={(event) => {
+      if (event.currentTarget.open && !advanced) { setText(current); setAdvanced(true); }
+      else if (!event.currentTarget.open && advanced) closeAdvanced();
+    }}>
+      <summary ref={disclosure}>Advanced field path</summary>
+      {advanced && <div className="advanced-path">
+        <label>Field path (JSON)<input aria-label="Upstream field path" aria-invalid={Boolean(error)} disabled={disabled} value={text} onChange={(event) => setText(event.target.value)} placeholder={'["customer", "email"]'} /></label>
+        <p className="field-help">Use string keys or non-negative indexes. [] passes the whole result.</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="feedback-actions"><Button disabled={disabled} onClick={apply}>Apply field path</Button><Button onClick={() => { closeAdvanced(); disclosure.current?.focus(); }}>Cancel</Button></div>
+      </div>}
+    </details>
   </section>;
 }
