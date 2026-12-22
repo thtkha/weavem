@@ -154,9 +154,12 @@ try {
   const preview = page.locator('.run-result pre, .run-result code').first();
   await preview.scrollIntoViewIfNeeded();
   expect(await preview.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const visible = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return visible === element || element.contains(visible);
+    // The center of a wrapped inline result can fall in the gap between lines.
+    const boxes = Array.from(element.getClientRects()).filter(({ width, height }) => width > 0 && height > 0);
+    return boxes.length > 0 && boxes.every(({ x, y, width, height }) => {
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return element.contains(hit);
+    });
   })).toBe(true);
   const session = await (await page.request.get(`${url}/api/session`)).json();
   const response = await page.request.get(`${url}/api/runs/${runId}`, { headers: { 'X-Weavem-Token': session.token } });
