@@ -36,6 +36,8 @@ npm --prefix design-system/verification run capture -- \
 
 `--out` creates a fresh directory within an existing parent. The build is served read-only on a random `127.0.0.1` port for the duration of the command. Captures use pinned Playwright Chromium headless shell, viewports of 1280 × 900, 1440 × 900 and 1920 × 900 CSS pixels, DPR 1, dark color scheme, reduced motion, English (US), and UTC. Each story uses a fresh browser context with service workers blocked. The runner waits for the sheet, images including lazy images, fonts, and network and layout readiness before capturing. The PNG height can extend below the viewport. The manifest records the requested settings, exact browser, per-image dimensions, measured layout, Storybook IDs, declared gallery commit, and SHA-256 hashes of all static build files. The commit comes from the build handoff. The build digest identifies the bytes captured and independently detects changes to them.
 
+To capture through an existing read-only loopback server, add `--url "http://127.0.0.1:$gallery_port"` and keep `--build` set to the absolute static directory served there. The runner compares all served files against the local build inventory before and after capture.
+
 ## Review and compare
 
 Open the generated `index.html` directly, keeping the images and checksums in the same folder. Open the full PNGs to review charcoal surface separation, restrained sage primary and selection states, distinct semantic colors, type at native resolution, and the density of the technical workbench examples. Open the manifest for precise dimensions and capture failures. Nonzero exit status indicates findings or a runner error. On individual capture findings the report still contains the usable images.

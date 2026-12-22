@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -65,8 +66,25 @@ test('capture, compare and diagnose five iframe stories at desktop widths', { ti
     assert.equal(createHash('sha256').update(await readFile(join(first, file))).digest('hex'), sha);
   }
 
-  await capture(build, repeated, '--baseline', first);
+  let serveWrongBytes = true;
+  const types = { 'fixture.js': 'text/javascript', 'iframe.html': 'text/html', 'index.json': 'application/json', 'pixel.svg': 'image/svg+xml' };
+  const server = createServer(async (req, res) => {
+    const filename = new URL(req.url, 'http://127.0.0.1').pathname.slice(1);
+    if (!Object.hasOwn(types, filename)) return res.writeHead(404).end();
+    const bytes = serveWrongBytes && filename === 'index.json' ? '{}' : await readFile(join(build, filename));
+    res.writeHead(200, { 'Content-Type': types[filename] }).end(bytes);
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  t.after(() => new Promise((done) => server.close(done)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  await assert.rejects(capture(build, repeated, '--url', origin), (error) => {
+    assert.match(error.stderr, /Served build does not match local file: index.json/);
+    return true;
+  });
+  serveWrongBytes = false;
+  await capture(build, repeated, '--url', origin, '--baseline', first);
   const unchanged = await readManifest(repeated);
+  assert.equal(unchanged.build.servedFrom, origin);
   assert.equal(unchanged.build.sha256, initial.build.sha256);
   assert.ok(unchanged.captures.every(({ comparison }) => comparison.changedPixels === 0));
   assert.deepEqual(unchanged.captures.map(({ imageSha256 }) => imageSha256),

@@ -80,6 +80,25 @@ async function serveBuild(root, inventory) {
   return server;
 }
 
+function loopbackOrigin(value) {
+  if (!/^http:\/\/127\.0\.0\.1:[0-9]+\/?$/.test(value)) {
+    throw new Error('--url must be an HTTP origin on 127.0.0.1 with an explicit port');
+  }
+  return new URL(value).origin;
+}
+
+async function verifyServedBuild(origin, build) {
+  for (const [file, digest] of Object.entries(build.files)) {
+    const path = file.split('/').map(encodeURIComponent).join('/');
+    const response = await fetch(`${origin}/${path}`, {
+      redirect: 'error', signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok || sha256(Buffer.from(await response.arrayBuffer())) !== digest) {
+      throw new Error(`Served build does not match local file: ${file} (HTTP ${response.status})`);
+    }
+  }
+}
+
 async function run(args) {
   const buildDir = await realpath(args.build);
   const outPath = resolve(args.out);
@@ -94,8 +113,11 @@ async function run(args) {
   if (sha256(indexBytes) !== build.files['index.json']) throw new Error('Storybook index changed');
   const index = JSON.parse(indexBytes);
   const sheets = discoverSheets(index);
-  const server = await serveBuild(buildDir, build);
+  const externalOrigin = args.url === undefined ? null : loopbackOrigin(args.url);
+  const server = externalOrigin ? null : await serveBuild(buildDir, build);
+  const origin = externalOrigin ?? `http://127.0.0.1:${server.address().port}`;
   try {
+    if (externalOrigin) await verifyServedBuild(origin, build);
     const browser = await chromium.launch({ headless: true });
     try {
       const environment = await browserMetadata(browser);
@@ -106,7 +128,6 @@ async function run(args) {
       const captures = [];
       for (const sheet of sheets) {
         for (const width of widths) {
-          const origin = `http://127.0.0.1:${server.address().port}`;
           const url = new URL('/iframe.html', origin);
           url.search = new URLSearchParams({ id: sheet.id, viewMode: 'story' });
           const capture = await captureSheet(browser, url, sheet, width, output);
@@ -121,6 +142,7 @@ async function run(args) {
         if ((await buildInventory(buildDir)).sha256 !== build.sha256) {
           issues.push('Storybook build changed during capture');
         }
+        if (externalOrigin) await verifyServedBuild(origin, build);
       } catch (error) {
         issues.push(`Could not verify the build after capture: ${error.message}`);
       }
@@ -128,7 +150,7 @@ async function run(args) {
         schema: 1,
         kind,
         galleryCommit: args['gallery-commit'] ?? null,
-        build: { ...build, indexVersion: index.v ?? null },
+        build: { ...build, indexVersion: index.v ?? null, servedFrom: origin },
         environment,
         settings,
         baseline: baseline ? {
@@ -149,16 +171,17 @@ async function run(args) {
       await browser.close();
     }
   } finally {
-    await new Promise((done) => server.close(done));
+    if (server) await new Promise((done) => server.close(done));
   }
 }
 
 const usage = `Usage: node capture.mjs --build <static-storybook> --out <new-directory>
-       (--gallery-commit <full-git-sha> | --fixture) [--baseline <previous-output>]`;
+       (--gallery-commit <full-git-sha> | --fixture) [--baseline <previous-output>]
+       [--url <http://127.0.0.1:port>]`;
 
 try {
   const { values } = parseArgs({ options: {
-    build: { type: 'string' }, out: { type: 'string' }, baseline: { type: 'string' },
+    build: { type: 'string' }, out: { type: 'string' }, baseline: { type: 'string' }, url: { type: 'string' },
     'gallery-commit': { type: 'string' }, fixture: { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (values.help) {
