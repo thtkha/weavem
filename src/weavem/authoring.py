@@ -30,6 +30,7 @@ from .flow_sources import flow_metadata_path
 _MAX_FILE = 1024 * 1024
 _MAX_COMPANIONS = 8
 _MAX_JOURNAL = 16 * 1024 * 1024
+_JOURNAL_PREFIX = '.weavem-authoring-'
 
 
 class AuthoringError(ContractError):
@@ -169,13 +170,11 @@ def _identity(value: bytes | None) -> str | None:
 
 
 def _journal(metadata_path: Path) -> Path:
-    return metadata_path.parent / f'.weavem-authoring-{metadata_path.stem}.journal'
+    return metadata_path.parent / f'{_JOURNAL_PREFIX}{metadata_path.stem}.journal'
 
 
-def _recover_journal(metadata_path: Path) -> None:
+def _read_transaction(metadata_path: Path) -> tuple[list[Path], list[bytes | None], list[str | None]]:
     journal = _journal(metadata_path)
-    if not _regular(journal):
-        return
     try:
         data = json.loads(_read(journal, _MAX_JOURNAL))
         if (type(data) is not dict or set(data) != {'schema', 'names', 'old', 'new'}
@@ -203,7 +202,38 @@ def _recover_journal(metadata_path: Path) -> None:
             raise ValueError('invalid transaction identity')
     except (ValueError, TypeError, KeyError) as exc:
         raise AuthoringError('invalid recovery journal; original files preserved') from exc
-    paths = [metadata_path.parent / name for name in data['names']]
+    return [metadata_path.parent / name for name in data['names']], old, new
+
+
+def _recover_journal(metadata_path: Path, *, source_name: str | None = None) -> None:
+    """Under the directory lock, recover the transaction owning this source.
+
+    Sidecars can share a Python file. Check for overlapping journals before
+    changing anything, since their commit order cannot be inferred safely.
+    """
+    pending = [path for path in metadata_path.parent.iterdir()
+               if path.name.startswith(_JOURNAL_PREFIX) and path.name.endswith('.journal')]
+    if not pending:
+        return
+    own = _journal(metadata_path)
+    if own not in pending and _regular(metadata_path):
+        source_name = _spec(metadata_path.read_bytes()).source
+
+    selected = None
+    # The owner's journal identifies the source even during interrupted creation.
+    for journal in sorted(pending, key=lambda path: path != own):
+        name = _name(journal.name.removeprefix(_JOURNAL_PREFIX).removesuffix('.journal'))
+        paths, old, new = _read_transaction(journal.with_name(f'{name}.toml'))
+        if journal == own:
+            source_name = paths[0].name
+        elif paths[0].name != source_name:
+            continue
+        if selected is not None:
+            raise FlowConflictError('multiple pending transactions share a flow source; files preserved')
+        selected = journal, paths, old, new
+    if selected is None:
+        return
+    journal, paths, old, new = selected
     current = _snapshot(paths)
     identities = [_identity(value) for value in current]
     if current != old and identities != new:
@@ -349,7 +379,7 @@ def write_flow(name: str, source: str, metadata: str, expected_revision: str | N
         raise AuthoringError('symlinked flow directory is not allowed')
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     with _process_lock(metadata_path.parent):
-        _recover_journal(metadata_path)
+        _recover_journal(metadata_path, source_name=spec.source)
         source_path = metadata_path.parent / spec.source
         source_exists, metadata_exists = _regular(source_path), _regular(metadata_path)
         if metadata_exists:

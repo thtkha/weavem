@@ -209,17 +209,15 @@ def _new_flow(args):
     from .contracts import _validate_identity
     _validate_identity(name, "0.1.0")
     project = resolve_project(args.project)
-    from .flow_sources import flow_directories, flow_metadata_path
-    flows = flow_metadata_path(project, name).parent
-    if flows != flow_directories(project)[0] or (flows / f"{name}.toml").exists():
-        raise BuildError(f"refusing to overwrite existing flow: {name}")
+    from .flow_sources import flow_metadata_path
+    metadata = flow_metadata_path(project, name)
+    flows = metadata.parent
     if flows.is_symlink() or (flows.exists() and not flows.is_dir()):
         raise BuildError("flows must be a regular project directory")
     init = flows / "__init__.py"
     if init.is_symlink() or (init.exists() and not init.is_file()):
         raise BuildError("flows/__init__.py must be a regular file")
     path = flows / f"{name}.py"
-    metadata = flows / f"{name}.toml"
     tests = project.root / "tests" / "flows" / name
     for target in (path, metadata, tests):
         if target.exists() or target.is_symlink():

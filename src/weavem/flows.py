@@ -23,6 +23,7 @@ from .config import resolve_project
 from .contracts import (CompatibilityError, IntegrityError, ManifestError, StoreError,
                         _validate_identity, require_supported_runtime, sha256_file, source_digest)
 from .flow_contracts import FlowManifest, FlowSpec
+from .flow_sources import flow_metadata_path
 from .runtime import bound_project, bound_tasks, validate_artifact
 from .store import ArtifactRef, LocalStore
 
@@ -46,10 +47,12 @@ def _local_name(name: str) -> None:
         raise FlowError("local flow name must be a non-reserved Python identifier")
 
 
-def _spec(project, name: str, *, expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path]:
+def _spec(project, name: str) -> tuple[FlowSpec, Path]:
     _local_name(name)
-    from .flow_sources import flow_metadata_path
-    sidecar = flow_metadata_path(project, name)
+    return _read_spec(flow_metadata_path(project, name))
+
+
+def _read_spec(sidecar: Path, expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path]:
     root = sidecar.parent
     _regular_tree(sidecar)
     try:
@@ -65,6 +68,26 @@ def _spec(project, name: str, *, expected_metadata_sha256: str | None = None) ->
     if not source.is_file():
         raise FlowError(f"flow source does not exist: {source}")
     return spec, source
+
+
+def _flow_snapshot(config, name: str, *, expected_source_sha256: str | None = None,
+                   expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path, bytes]:
+    """Recover and capture one revision before resolving pins or running user code."""
+    from .authoring import _process_lock, _recover_journal
+
+    _local_name(name)
+    sidecar = flow_metadata_path(config, name)
+    try:
+        with _process_lock(sidecar.parent):
+            _recover_journal(sidecar)
+            spec, source = _read_spec(sidecar, expected_metadata_sha256)
+            # Keep Python's encoding and size support independent of authoring limits.
+            raw = source.read_bytes()
+            if expected_source_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_source_sha256:
+                raise FlowError("flow source changed on disk; reload before running")
+            return spec, source, raw
+    except OSError as exc:
+        raise FlowError(f"cannot read flow source: {exc}") from exc
 
 
 def _pins(project, spec):
@@ -229,10 +252,9 @@ def test_flow(name, *, project=None, work_dir=None) -> None:
 def build_flow(name, *, project=None, work_dir=None) -> ArtifactRef:
     require_supported_runtime()
     config = resolve_project(project, work_dir=work_dir)
-    spec, source = _spec(config, name)
+    spec, source, raw = _flow_snapshot(config, name)
     # This gate is before imports, tests, workspace creation, or any publication.
     pins, deps = _pins(config, spec)
-    raw = source.read_bytes()
     config.work_dir.mkdir(parents=True, exist_ok=True)
     _run_flow_tests(config, name, source, raw, pins, spec)
     digest = source_digest(raw, spec.to_mapping() | {"task_dependencies": list(deps)})
@@ -392,22 +414,8 @@ def load_flow(flow_id, version, *, store=None, project=None):
 def load_local_flow(name, *, project=None, expected_source_sha256=None, expected_metadata_sha256=None):
     """Load editable flow code, optionally pinning the exact bytes before import."""
     config = resolve_project(project)
-    _local_name(name)
-    from .authoring import _process_lock, _recover_journal
-    from .flow_sources import flow_metadata_path
-    metadata_path = flow_metadata_path(config, name)
-    try:
-        # Cooperate with authoring transactions, then release the lock before
-        # importing/executing user code. Runtime source keeps Python's own
-        # encoding/size support rather than acquiring visual-authoring limits.
-        with _process_lock(metadata_path.parent):
-            _recover_journal(metadata_path)
-            spec, source = _spec(config, name, expected_metadata_sha256=expected_metadata_sha256)
-            raw = source.read_bytes()
-            if expected_source_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_source_sha256:
-                raise FlowError("flow source changed on disk; reload before running")
-    except OSError as exc:
-        raise FlowError(f"cannot read flow source: {exc}") from exc
+    spec, source, raw = _flow_snapshot(config, name, expected_source_sha256=expected_source_sha256,
+                                       expected_metadata_sha256=expected_metadata_sha256)
     # Every local load is an independent source snapshot, not an immutable release.
     leaf = "_weavem_local_flow_" + hashlib.sha256(str(source).encode() + raw).hexdigest() + f"_{time.time_ns()}"
     loader = importlib.util.spec_from_file_location(leaf, source)

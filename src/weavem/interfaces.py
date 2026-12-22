@@ -6,6 +6,7 @@ values remain explicitly unknown; consumers must not turn hints into coercions.
 from __future__ import annotations
 
 import ast
+import json
 import keyword
 import math
 from typing import Any, Mapping
@@ -173,10 +174,20 @@ def _unknown(reason: str) -> dict[str, Any]:
 
 def legacy_interface(inputs=(), output='Any', description=None) -> dict[str, Any]:
     """Preserve descriptive legacy metadata without inventing a signature."""
+    limitations = ['legacy_descriptions_only']
+
+    def bounded(value):
+        # Schema 1 allowed arbitrary prose. Only its advisory view is bounded.
+        if isinstance(value, str) and len(value) > _MAX_TEXT:
+            if 'legacy_text_truncated' not in limitations:
+                limitations.append('legacy_text_truncated')
+            return value[:_MAX_TEXT]
+        return value
+
     return validate_interface({'schema': 1, 'origin': 'legacy', 'complete': False,
                                'parameters': [], 'returns': {'annotation': None},
-                               'description': description, 'limitations': ['legacy_descriptions_only'],
-                               'legacy': {'inputs': list(inputs), 'output': output}})
+                               'description': bounded(description), 'limitations': limitations,
+                               'legacy': {'inputs': [bounded(item) for item in inputs], 'output': bounded(output)}})
 
 
 def _annotation(node: ast.expr | None) -> str | None:
@@ -187,8 +198,10 @@ def _annotation(node: ast.expr | None) -> str | None:
         return None
 
 
-def _binds(node: ast.AST, name: str) -> bool:
+def _binds(node: ast.AST, name: str, depth: int = 0) -> bool:
     """Conservatively find module bindings without entering nested scopes."""
+    if depth > 256:
+        raise ValueError('module binding analysis exceeded its depth limit')
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return node.name == name
     if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -197,7 +210,7 @@ def _binds(node: ast.AST, name: str) -> bool:
         return node.id == name
     if isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
         return isinstance(node.value, ast.Name) and node.value.id == name
-    return any(_binds(child, name) for child in ast.iter_child_nodes(node))
+    return any(_binds(child, name, depth + 1) for child in ast.iter_child_nodes(node))
 
 
 def _typing_names(tree: ast.Module) -> dict[str, str]:
@@ -290,6 +303,9 @@ def source_interface(source: str | bytes, export: str = 'run') -> dict[str, Any]
     """
     if not isinstance(source, (str, bytes)):
         raise ValueError('source must be text or bytes')
+    if isinstance(export, str) and keyword.iskeyword(export):
+        # A dynamically populated module dictionary can export a Python keyword.
+        return _unknown('dynamic_export')
     _identifier(export)
     if len(source) > _MAX_SOURCE:
         return _unknown('source_too_large')
@@ -297,6 +313,17 @@ def source_interface(source: str | bytes, export: str = 'run') -> dict[str, Any]
         tree = ast.parse(source)
     except (SyntaxError, ValueError, UnicodeDecodeError, RecursionError):
         return _unknown('source_syntax_error')
+    try:
+        result = _describe_function(tree, export)
+        # Valid Python literals can exceed the interpreter's JSON integer limit.
+        json.dumps(result, allow_nan=False)
+        return result
+    except (ValueError, RecursionError, OverflowError):
+        # Extraction is advisory. Persisted manifests still use strict validation.
+        return _unknown('source_analysis_limit')
+
+
+def _describe_function(tree: ast.Module, export: str) -> dict[str, Any]:
     matches = [item for item in tree.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == export]
     if len(matches) != 1:
         return _unknown('export_not_unambiguous_function')
