@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
@@ -147,6 +148,16 @@ class WorkflowTests(unittest.TestCase):
         workflows = ROOT / ".github/workflows"
         cls.verify = (workflows / "verify.yml").read_text()
         cls.publish = (workflows / "publish-pypi.yml").read_text()
+
+    def test_release_guide_matches_raw_wheel_and_dispatch_inputs(self):
+        guide = (ROOT / "docs/maintainers/releasing.md").read_text().split("## 0.1.0a2", 1)[0]
+        inputs = re.findall(r"^      (\w+):$", self.publish.split("permissions:", 1)[0], re.MULTILINE)
+        self.assertCountEqual(re.findall(r"^\| `(\w+)` \|", guide, re.MULTILINE), inputs)
+        for key in inputs:
+            self.assertIn(f"{key}=%s", self.verify)
+        self.assertIn("archive: false", self.verify)
+        self.assertIn("raw wheel", guide)
+        self.assertIn("`publish-pypi.yml` on `main`", guide)
 
     def test_one_build_and_blocking_verification_lanes(self):
         self.assertEqual(self.verify.count("pip wheel --no-deps ."), 1)

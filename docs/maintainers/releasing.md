@@ -19,17 +19,19 @@ from the consumer's copied store.
 
 ### Promotion after verification
 
-A push to `main` runs **Verify Weavem**. A successful verification does not
-publish the wheel. For an approved release, manually dispatch
-`publish-pypi.yml` on `main`. Supply all four required **string** inputs from
-the same successful **Verify Weavem** push run.
+**Verify Weavem** runs on pushes, pull requests and manual dispatches. Only a
+successful push run for the current `main` commit qualifies for promotion.
+Verification uploads the raw wheel without an enclosing ZIP and never publishes
+it to PyPI. For an approved release, manually dispatch `publish-pypi.yml` on `main`.
+Copy all four required **string** inputs from the same verification run's
+`Verified a3 wheel` job summary.
 
 | Input | Value from the verification run |
 | --- | --- |
 | `run_id` | GitHub Actions run ID of the successful verification |
-| `source_sha` | Full commit SHA checked by that run |
-| `artifact_id` | ID of the artifact containing the verified wheel |
-| `wheel_sha256` | SHA-256 of the wheel file inside the artifact |
+| `source_sha` | Full 40-character SHA of the reviewed `main` commit |
+| `artifact_id` | Numeric ID of the raw wheel artifact |
+| `wheel_sha256` | Lowercase SHA-256 of the wheel, identical to the artifact digest |
 
 Stop if any value is missing or belongs to a different run, commit or wheel.
 Keep the protected `pypi` environment approval in place. Promote the exact
