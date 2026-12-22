@@ -117,6 +117,8 @@ The browser override is optional when the Playwright-managed Chromium is install
 
 On frozen gallery `5a1c2d78f1c3b33d536c4a70ab25c85226847083`, removal leaves focus on the document body when the trigger disappears, Run leaves focus there during progress and after completion, and incomplete Save replaces the runnable snapshot. The test also checks that the incomplete mapping stays editable and that correcting it restores a runnable saved revision and result **23**.
 
+On the four-task gallery, the initial `previous_online` mapping yields **21**. The focus run saves the remap to `online` through the shared-source confirmation before asserting **23**. The incomplete-save case preserves the original runnable revision while the draft is missing its input, then confirms the corrected save and run.
+
 ## Evidence and gate
 
 Record one row per case and method with story ID, exact gallery revision, setup, expected and actual behavior, verdict, and evidence path. Use **Pass** or **Fail** only for executed checks. Put **Not run** (available, pending) and **Unavailable** (missing prerequisite, with reason) in separate result sections. Report failures with reproduction steps and their concrete effect. Reference the Operator's gallery sheets or captures where available and keep diagnostic traces private.

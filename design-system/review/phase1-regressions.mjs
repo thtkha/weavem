@@ -11,6 +11,10 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const region = (page, name) => page.getByRole('region', { name, exact: true });
 const visible = locator => locator.waitFor({ state: 'visible' });
+const runButton = page => page.getByRole('button', { name: /^Run saved(?: r\d+)?$/i });
+const onlineField = page => region(page, 'Task inspector').getByRole('combobox', {
+  name: /^(?:Online input field|Sample sales.*sales.*required\))$/i,
+});
 
 async function loadBuild(artifact, revision) {
   const [recorded] = (await readFile(join(artifact, 'revision.txt'), 'utf8')).trim().split(/\s+/);
@@ -111,16 +115,24 @@ function expectFocus(check, phase, state) {
 }
 
 async function beginRun(page) {
-  await keyboardActivate(page, button(page, 'Run saved'));
+  await keyboardActivate(page, runButton(page));
   const dialog = page.getByRole('dialog');
   await visible(dialog);
   await keyboardActivate(page, button(dialog, 'Run simulation'));
   await dialog.waitFor({ state: 'hidden' });
 }
 
+async function saveDraft(page) {
+  await button(page, 'Save draft').click();
+  const dialog = page.getByRole('dialog', { name: 'Save changes to a shared source?' });
+  if (await dialog.isVisible()) await button(dialog, 'Save revision').click();
+}
+
 async function savedSnapshot(page) {
   const panel = region(page, 'Draft and saved state');
-  const label = panel.locator('dt').filter({ hasText: /^Saved (?:inputs|flow|revision)\b/i });
+  const label = panel.locator('dt').filter({
+    hasText: /^(?:Saved inputs\b|Online field\s*·\s*saved r\d+$)/i,
+  });
   const value = label.locator('xpath=following-sibling::dd[1]');
   return (await label.innerText()) + ' | ' + (await value.innerText());
 }
@@ -147,7 +159,12 @@ const cases = [
   {
     id: 'run-focus', story: workflow,
     async test(page, check, capture) {
-      const run = button(page, 'Run saved');
+      const online = onlineField(page);
+      if (await online.inputValue() === 'previous_online') {
+        await online.selectOption('online');
+        await saveDraft(page);
+      }
+      const run = runButton(page);
       const details = region(page, 'Run details');
       const progress = details.getByRole('progressbar');
       const meaningful = async () => await details.evaluate(node => node.contains(document.activeElement)) ||
@@ -166,17 +183,17 @@ const cases = [
   {
     id: 'incomplete-save', story: workflow,
     async test(page, check, capture) {
-      const run = button(page, 'Run saved');
+      const run = runButton(page);
       const save = button(page, 'Save draft');
-      const online = page.getByRole('combobox', { name: /online input field/i });
-      const remove = page.getByRole('button', { name: /^Remove online (?:wire|connection)$/i });
+      const online = onlineField(page);
+      const remove = page.getByRole('button', { name: /^(?:Remove online wire|Remove wire to Forecast online · sales)$/i });
       const before = await savedSnapshot(page);
       if (!await run.isEnabled() || !await online.inputValue()) throw new Error('Expected a runnable fixture with an online mapping');
       await remove.click();
       const draftValue = await online.inputValue();
       if (draftValue !== '') throw new Error(`Expected removal to clear the online mapping, got ${draftValue}`);
       const saveEnabled = await save.isEnabled();
-      if (saveEnabled) await save.click();
+      if (saveEnabled) await saveDraft(page);
       const after = await savedSnapshot(page);
       const runnable = await run.isEnabled();
       check('Incomplete save preserves the runnable saved snapshot', before === after && runnable,
@@ -191,8 +208,8 @@ const cases = [
         /\b(?:online|sales|inputs?|fields?)\b/i.test(hint) && /\b(?:connect|choose|select|wire|map)\b/i.test(hint));
       check('Validation explains the draft mapping to repair before Save', actionable.length > 0, { hints });
       await capture('incomplete');
-      await online.selectOption({ label: 'Sales › Online' });
-      if (await save.isEnabled()) await save.click();
+      await online.selectOption('online');
+      if (await save.isEnabled()) await saveDraft(page);
       const recovered = await run.isEnabled();
       check('Corrected draft can be saved and run', recovered, { snapshot: await savedSnapshot(page) });
       if (!recovered) return capture('recovery-blocked');
