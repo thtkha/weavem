@@ -349,10 +349,10 @@ theme are evidence for future adoption. Orchestrator owns the integration.
 
 ### Gallery token map and signoff
 
-The mapping below was checked against Builder’s provisional
-`design-system/src/tokens.css`. Check the committed stylesheet and rendered
-stories before signoff. The older editor palette in the appendix applies
-only as historical evidence.
+The mapping below was verified against `design-system/src/tokens.css` at
+gallery commit `5a1c2d78f1c3b33d536c4a70ab25c85226847083`. Check the stylesheet
+and rendered stories again on the integration revision. The older editor
+palette in the appendix remains historical evidence.
 
 | Document token | Gallery CSS |
 | --- | --- |
@@ -381,11 +381,29 @@ only as historical evidence.
    and sheet checksums. Rebuild and recapture when token or story changes
    change the visuals.
 
-**Draft verification.** The token declaration check matched 49 CSS custom
-properties and the reduced-motion override against the provisional stylesheet.
+**Gallery baseline verification.** All 49 mapped CSS custom properties and
+the reduced-motion override matched the committed stylesheet. A local
+Chromium check at 1440 × 900 on the checksum-verified build exercised
+representative styles in all five sheets. Palette and spacing specimens,
+primary and secondary controls, the programmatic selection state, keyboard focus,
+semantic status pairs and the reduced-motion override used the mapped values.
+The five status badges had both text and an icon, with text contrast between
+7.00:1 and 7.90:1.
+
+The type scale specimen uses a 1.3 line height across its six sizes, and the
+identifier specimen renders at 14 px with a 21 px line height. The documented
+code style is 12 px with an 18 px line height. Panel headings render at
+16 px with a 20 px line height, compared with 18.4 px at the component-title
+token ratio. The unselected task button uses the structural border at 1.48:1
+against the panel and 1.32:1 against its fill. The secondary button’s control
+border measures 2.57:1 against its hovered fill and 4.10:1 against the
+surrounding canvas. Review where users rely on those boundaries to identify
+the controls. These findings are for the gallery baseline. The documented
+style and contrast targets still apply.
+
 The Google Labs linter reported zero errors and three warnings for the
-structural border, control border and focus colors, whose usage is specified
-in prose. Run it with
+structural border, control border and focus colors, whose use is specified in
+prose. Run it with
 `npx @google/design.md@0.5.0 lint DESIGN.md --format json` using an
 approved local tool or package cache. Its component color checks cover text
 and backgrounds. Structural borders, control boundaries, focus rings and
@@ -394,10 +412,11 @@ interaction need the rendered gallery review above.
 
 ## Open questions
 
-- [ ] Builder and Writer confirm the final committed CSS and component mapping.
-  Token values and CSS names in this draft are provisional until that check.
-- [ ] Reviewer and Operator attach actual interaction and sheet evidence to
-  the same gallery revision. End-to-end gallery alignment is pending.
+- [ ] Builder and Writer reconcile the type specimen and control boundary
+  findings on the integration revision.
+- [ ] Reviewer and Operator attach independent interaction and sheet evidence
+  to the integration build, including focus return, keyboard/pointer
+  equivalence, zoom, long labels, and overflow across the desktop widths.
 - [ ] Future editor owners verify source-preserving edits and shared-source
   confirmation with real files. Track those findings separately from Phase 1.
 
