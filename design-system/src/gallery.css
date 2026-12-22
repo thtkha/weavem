@@ -492,6 +492,25 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
     text-underline-offset: 4px;
   }
 
+  .data-table tbody tr[data-selected="true"] > th { position: relative; }
+
+  .data-table tbody tr[data-selected="true"] > th::before {
+    content: "";
+    position: absolute;
+    inset-block: var(--space-1);
+    inset-inline-start: 0;
+    border-inline-start: 3px solid CanvasText;
+    pointer-events: none;
+  }
+
+  .data-table .button[aria-pressed="true"],
+  .segmented .button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-decoration-color: CanvasText;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
   .forecast-edges path { stroke: CanvasText; }
 
   .graph-port {
