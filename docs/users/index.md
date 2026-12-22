@@ -4,10 +4,10 @@ Build a project locally, turn useful functions into reusable tasks, and compose
 those tasks into flows. Publish only when you want an immutable version to reuse
 or share. A folder is enough; there is no mandatory registry or Weavem server.
 
-These official user docs describe **Weavem 0.1.0a2**. They are written for people
-and are also the source of truth for coding assistants: use the same commands,
-file conventions, and reference contracts. No separate AI setup or instruction
-file is required. The API is alpha and may change in later releases.
+These guides cover the **Weavem 0.1.0a3** headless framework. The
+[installation guide](getting-started.md) covers both a package index and a
+local wheel. The API is alpha and may change in later releases.
+Developers and coding assistants can follow the same examples and reference.
 
 ## Start here
 

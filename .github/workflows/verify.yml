@@ -7,31 +7,45 @@ permissions:
   contents: read
 jobs:
   build-wheel:
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      wheel: ${{ steps.candidate.outputs.wheel }}
+      sha256: ${{ steps.candidate.outputs.sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       WEAVEM_ARTIFACTS_DIR: ${{ github.workspace }}/.artifacts/ci-build
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Build the single candidate shared by every verification lane
         run: python -m pip wheel --no-deps . --wheel-dir dist
       - name: Record and validate the candidate
+        id: candidate
         run: |
           args=()
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args=(--tag "$GITHUB_REF_NAME"); fi
           python scripts/release-alpha.py prepare --dist dist "${args[@]}"
-      - uses: actions/upload-artifact@v7
+          read -r sha256 wheel < dist/SHA256SUMS
+          printf 'wheel=%s\nsha256=%s\n' "$wheel" "$sha256" >> "$GITHUB_OUTPUT"
+      # The raw artifact digest is the wheel digest, with no enclosing ZIP.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
-          name: weavem-wheel
-          path: |
-            dist/*.whl
-            dist/SHA256SUMS
+          archive: false
+          path: dist/${{ steps.candidate.outputs.wheel }}
           if-no-files-found: error
           retention-days: 30
+      - name: Require GitHub to store the same bytes
+        env:
+          STORED: ${{ steps.upload.outputs.artifact-digest }}
+          EXPECTED: ${{ steps.candidate.outputs.sha256 }}
+        run: test "$STORED" = "$EXPECTED"
   supported-python:
     needs: build-wheel
     runs-on: ubuntu-24.04
@@ -41,26 +55,33 @@ jobs:
       matrix:
         python: ['3.12', '3.13', '3.14', '3.15']
     env:
+      WHEEL: ${{ needs.build-wheel.outputs.wheel }}
+      WHEEL_SHA256: ${{ needs.build-wheel.outputs.sha256 }}
       WEAVEM_ARTIFACTS_DIR: ${{ github.workspace }}/.artifacts/ci
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: weavem-wheel
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact-id }}
+          skip-decompress: true
+          digest-mismatch: error
           path: dist
       - name: Verify the shared candidate
         run: |
           mkdir -p "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" > dist/SHA256SUMS
           python scripts/release-alpha.py check --dist dist
       - name: Install the wheel and test tooling
         run: |
           set -o pipefail
           python -m pip install wheel==0.48.0 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/install-tooling.log"
-          python -m pip install dist/weavem-*.whl 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/install-wheel.log"
+          python -m pip --isolated install "dist/$WHEEL" 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/install-wheel.log"
           python -m pip freeze 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/installed-freeze.txt"
           python -m pip check 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/pip-check.log"
       - name: Verify native authoring environment
@@ -70,12 +91,14 @@ jobs:
       - name: Run the full test suite
         run: |
           set -o pipefail
+          export WEAVEM_TEST_WHEEL="$GITHUB_WORKSPACE/dist/$WHEEL"
           python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/tests.log"
       - name: Install and verify the wheel in a fresh environment
         run: |
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
           python -m venv "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}"
           set -o pipefail
-          "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -m pip install dist/weavem-*.whl 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/fresh-install.log"
+          "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -m pip --isolated install "dist/$WHEEL" 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/fresh-install.log"
           "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -m pip freeze 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/fresh-freeze.txt"
           "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -m pip check 2>&1 | tee "$RUNNER_TEMP/weavem-ci-${{ matrix.python }}/fresh-pip-check.log"
           cp scripts/verify-installed-wheel.py "$RUNNER_TEMP/verify-installed-wheel.py"
@@ -83,6 +106,7 @@ jobs:
           "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -I verify-installed-wheel.py --work-dir "$RUNNER_TEMP/weavem-installed-wheel-${{ matrix.python }}"
       - name: Execute the official user documentation against the installed wheel
         run: |
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
           bundle="$RUNNER_TEMP/weavem-user-docs-${{ matrix.python }}"
           docs="$bundle/docs"
           evidence="$RUNNER_TEMP/weavem-user-docs-evidence-${{ matrix.python }}"
@@ -94,9 +118,10 @@ jobs:
           mkdir -p "$bundle/examples"
           cp -a examples/local-cross-project "$bundle/examples/local-cross-project"
           cp scripts/verify-user-docs.py "$RUNNER_TEMP/verify-user-docs.py"
+          cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/weavem-wheel-${{ matrix.python }}/bin/python" -I "$RUNNER_TEMP/verify-user-docs.py" \
             --docs "$docs" \
-            --wheel "$GITHUB_WORKSPACE"/dist/weavem-*.whl \
+            --wheel "$GITHUB_WORKSPACE/dist/$WHEEL" \
             --work-dir "$evidence"
       - name: Prepare native handoff for a separate consumer runner
         run: |
@@ -111,7 +136,7 @@ jobs:
           test -f "$handoff/store/release.money/2.0.0"/*/manifest.json
           test -f "$handoff/store/_flows/release.money_flow/2.0.0"/*/manifest.json
       - name: Upload native handoff
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-handoff-${{ matrix.python }}
           include-hidden-files: true
@@ -119,7 +144,7 @@ jobs:
           if-no-files-found: error
       - name: Upload installed-wheel evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installed-wheel-${{ matrix.python }}
           include-hidden-files: true
@@ -140,6 +165,7 @@ jobs:
           if-no-files-found: warn
   native-handoff:
     needs: [build-wheel, supported-python]
+    permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -147,31 +173,33 @@ jobs:
       matrix:
         python: ['3.12', '3.13', '3.14', '3.15']
     env:
+      WHEEL: ${{ needs.build-wheel.outputs.wheel }}
+      WHEEL_SHA256: ${{ needs.build-wheel.outputs.sha256 }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: weavem-wheel
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact-id }}
+          skip-decompress: true
+          digest-mismatch: error
           path: dist
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-handoff-${{ matrix.python }}
           path: ${{ runner.temp }}/native-handoff-download-${{ matrix.python }}
       - name: Install the exact tested wheel in an isolated consumer environment
         run: |
-          (cd dist && sha256sum -c SHA256SUMS)
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
           python -m venv "$RUNNER_TEMP/weavem-native-consumer-${{ matrix.python }}"
-          "$RUNNER_TEMP/weavem-native-consumer-${{ matrix.python }}/bin/python" -m pip install dist/weavem-*.whl
+          "$RUNNER_TEMP/weavem-native-consumer-${{ matrix.python }}/bin/python" -m pip --isolated install "dist/$WHEEL"
           "$RUNNER_TEMP/weavem-native-consumer-${{ matrix.python }}/bin/python" -m pip check
       - name: Consume the transferred native store without author source or rebuild
         run: |
-          download="$RUNNER_TEMP/native-handoff-download-${{ matrix.python }}"
-          mapfile -t gates < <(find "$download" -type f -name verify-native-handoff.py -print)
-          test "${#gates[@]}" -eq 1
-          handoff="$(dirname "${gates[0]}")"
+          handoff="$RUNNER_TEMP/native-handoff-download-${{ matrix.python }}"
+          cd "$RUNNER_TEMP"
           test ! -e "$handoff/author"
           test ! -e "$handoff/tasks"
           "$RUNNER_TEMP/weavem-native-consumer-${{ matrix.python }}/bin/python" -I "$handoff/verify-native-handoff.py" \
@@ -180,7 +208,7 @@ jobs:
             --work-dir "$RUNNER_TEMP/weavem-native-handoff-evidence-${{ matrix.python }}"
       - name: Upload native handoff evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-handoff-evidence-${{ matrix.python }}
           include-hidden-files: true
@@ -193,28 +221,35 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      WHEEL: ${{ needs.build-wheel.outputs.wheel }}
+      WHEEL_SHA256: ${{ needs.build-wheel.outputs.sha256 }}
       WEAVEM_ARTIFACTS_DIR: ${{ github.workspace }}/.artifacts/ci-latest
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.x'
           check-latest: true
           allow-prereleases: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: weavem-wheel
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact-id }}
+          skip-decompress: true
+          digest-mismatch: error
           path: dist
       - name: Verify the shared candidate
         run: |
           mkdir -p "$RUNNER_TEMP/weavem-ci-latest"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" > dist/SHA256SUMS
           python scripts/release-alpha.py check --dist dist
       - name: Install the wheel and test tooling when supported
         run: |
           set -o pipefail
           python -m pip install wheel==0.48.0 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/install-tooling.log"
-          python -m pip install dist/weavem-*.whl 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/install-wheel.log"
+          python -m pip --isolated install "dist/$WHEEL" 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/install-wheel.log"
           python -m pip freeze 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/installed-freeze.txt"
           python -m pip check 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/pip-check.log"
       - name: Verify native authoring environment
@@ -224,12 +259,14 @@ jobs:
       - name: Run the full test suite
         run: |
           set -o pipefail
+          export WEAVEM_TEST_WHEEL="$GITHUB_WORKSPACE/dist/$WHEEL"
           python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/tests.log"
       - name: Install and verify the wheel in a fresh environment
         run: |
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
           python -m venv "$RUNNER_TEMP/weavem-wheel-latest"
           set -o pipefail
-          "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -m pip install dist/weavem-*.whl 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/fresh-install.log"
+          "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -m pip --isolated install "dist/$WHEEL" 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/fresh-install.log"
           "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -m pip freeze 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/fresh-freeze.txt"
           "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -m pip check 2>&1 | tee "$RUNNER_TEMP/weavem-ci-latest/fresh-pip-check.log"
           cp scripts/verify-installed-wheel.py "$RUNNER_TEMP/verify-installed-wheel.py"
@@ -237,6 +274,7 @@ jobs:
           "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -I verify-installed-wheel.py --work-dir "$RUNNER_TEMP/weavem-installed-wheel-latest"
       - name: Execute the official user documentation against the installed wheel
         run: |
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
           bundle="$RUNNER_TEMP/weavem-user-docs-latest"
           docs="$bundle/docs"
           evidence="$RUNNER_TEMP/weavem-user-docs-evidence-latest"
@@ -248,13 +286,14 @@ jobs:
           mkdir -p "$bundle/examples"
           cp -a examples/local-cross-project "$bundle/examples/local-cross-project"
           cp scripts/verify-user-docs.py "$RUNNER_TEMP/verify-user-docs.py"
+          cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/weavem-wheel-latest/bin/python" -I "$RUNNER_TEMP/verify-user-docs.py" \
             --docs "$docs" \
-            --wheel "$GITHUB_WORKSPACE"/dist/weavem-*.whl \
+            --wheel "$GITHUB_WORKSPACE/dist/$WHEEL" \
             --work-dir "$evidence"
       - name: Upload installed-wheel evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installed-wheel-latest
           include-hidden-files: true
@@ -273,34 +312,22 @@ jobs:
             ${{ runner.temp }}/weavem-user-docs-evidence-latest/author-hidden/flows
             ${{ runner.temp }}/weavem-user-docs-evidence-latest/consumer/task-store
           if-no-files-found: warn
-  publish-alpha:
-    # A manual run (even on a tag) and a pull request can never publish.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.event.repository.private == true
+  release-ready:
+    # The promotion policy requires this exact successful job in the selected attempt.
+    name: Verified a3 wheel ${{ needs.build-wheel.outputs.artifact-id }} ${{ needs.build-wheel.outputs.sha256 }}
     needs: [build-wheel, supported-python, native-handoff, latest-python-release-gate]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'thtkha/weavem' &&
+      needs.build-wheel.outputs.wheel == 'weavem-0.1.0a3-py3-none-any.whl'
+    permissions: {}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    concurrency:
-      group: alpha-release-${{ github.ref }}
-      cancel-in-progress: false
-    env:
-      RELEASE_TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
-      WEAVEM_ARTIFACTS_DIR: ${{ github.workspace }}/.artifacts/ci-release
-      PYTHONDONTWRITEBYTECODE: '1'
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v8
-        with:
-          name: weavem-wheel
-          path: dist
-      - name: Verify, upload, and publish the tested candidate without rebuilding
+      - name: Record the four manual promotion inputs
+        env:
+          ARTIFACT_ID: ${{ needs.build-wheel.outputs.artifact-id }}
+          WHEEL_SHA256: ${{ needs.build-wheel.outputs.sha256 }}
         run: |
-          git fetch origin main
-          python scripts/release-alpha.py publish --dist dist --tag "$RELEASE_TAG"
+          printf '    run_id=%s\n    source_sha=%s\n    artifact_id=%s\n    wheel_sha256=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$ARTIFACT_ID" "$WHEEL_SHA256" >> "$GITHUB_STEP_SUMMARY"

@@ -10,10 +10,31 @@ from unittest.mock import patch
 from _support import workspace
 from weavem.build import BuildError, build
 from weavem.contracts import CompatibilityError, require_supported_runtime
-from weavem.native import NativeError, _headers, check_native
+from weavem.native import NativeError, _headers, _prepare, check_native
 
 
 class ManagedNativeTests(unittest.TestCase):
+    def test_managed_compiler_rejects_nonpinned_versions_before_probe(self):
+        for version in ('0.17.0', '0.17.1'):
+            with self.subTest(version=version), \
+                    patch('weavem.native.require_supported_runtime'), \
+                    patch('weavem.native.importlib.metadata.version', return_value=version), \
+                    patch('weavem.native._headers') as headers:
+                with self.assertRaisesRegex(NativeError, r'Expected managed ziglang 0\.17\.0\.post0'):
+                    _prepare(Path('unused'))
+                headers.assert_not_called()
+
+    def test_managed_compiler_accepts_exact_post_release_and_records_provenance(self):
+        with patch('weavem.native.require_supported_runtime'), \
+                patch('weavem.native.importlib.metadata.version', return_value='0.17.0.post0') as version, \
+                patch('weavem.native._headers', return_value=([], 'test-headers')), \
+                patch.object(Path, 'write_text'), \
+                patch('weavem.native._run') as run:
+            _, _, facts = _prepare(Path('unused'))
+        version.assert_called_once_with('ziglang')
+        self.assertEqual(facts['compiler'], 'ziglang==0.17.0.post0')
+        self.assertEqual(run.call_count, 2)
+
     def test_supported_runtime_version_boundaries(self):
         from types import SimpleNamespace
 
@@ -59,7 +80,7 @@ class ManagedNativeTests(unittest.TestCase):
             payload = first.root / a['artifact_name']
             self.assertEqual(payload.read_bytes()[:4], b'\x7fELF')
             self.assertNotIn(str(root).encode(), payload.read_bytes())
-            self.assertEqual(a['build']['compiler'], 'ziglang==0.17.0')
+            self.assertEqual(a['build']['compiler'], 'ziglang==0.17.0.post0')
             self.assertEqual(set(p.name for p in first.root.iterdir()), {'manifest.json', payload.name})
 
     def test_source_pass_native_behavior_fail_does_not_create_candidate(self):

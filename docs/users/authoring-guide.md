@@ -1,6 +1,6 @@
 # Build a task, a flow, and a reusable local release
 
-This tutorial is for someone who has installed the official Weavem wheel and
+This tutorial is for someone who has installed a Weavem wheel and
 wants to build a small project from scratch. It creates a Python task,
 `text.normalize` version `1.0.0`, and a flow, `text.process_documents` version
 `1.0.0`. It then publishes them to a local folder and runs the copied releases
@@ -12,15 +12,14 @@ commands in order, copy each labelled file exactly, and stop at the first error.
 
 ## Before you begin
 
-Follow [Install Weavem](getting-started.md) first. Start this page in a
-writable workspace with:
+Follow [Install Weavem](getting-started.md) first. In your writable workspace,
+check that the installation settings are still active.
 
-- the workspace virtual environment activated;
-- `WEAVEM_WHEEL` set to the **absolute** path of the downloaded
-  `weavem-0.1.0a2-py3-none-any.whl`;
-- `PREFECT_HOME` set under the workspace, such as
-  `workspace/.artifacts/prefect`; and
-- `PREFECT_SERVER_ANALYTICS_ENABLED=false`.
+- Activate the workspace virtual environment.
+- Set `WEAVEM_WHEEL` to the **absolute** path of the `0.1.0a3` wheel you
+  saved in the installation guide.
+- Keep `PREFECT_HOME` under the workspace, such as `$PWD/.artifacts/prefect`.
+- Set `PREFECT_SERVER_ANALYTICS_ENABLED=false`.
 
 Keep `.artifacts/` while following the tutorial. It contains disposable test
 work and the unpublished candidates promoted below. Keep `task-store/`: it is
@@ -234,7 +233,7 @@ its bytes are unchanged.
 ## 4. Copy and use the whole store in a separate project
 
 Create a separate environment and project. This is intentionally not the
-author's virtual environment. Install the same downloaded framework wheel and
+author's virtual environment. Install the same framework wheel and
 copy the **entire extracted** store, including both task and flow namespaces.
 A ZIP can transport the store, but extract it before use.
 

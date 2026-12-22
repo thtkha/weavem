@@ -23,6 +23,7 @@ from .config import resolve_project
 from .contracts import (CompatibilityError, IntegrityError, ManifestError, StoreError,
                         _validate_identity, require_supported_runtime, sha256_file, source_digest)
 from .flow_contracts import FlowManifest, FlowSpec
+from .flow_sources import flow_metadata_path
 from .runtime import bound_project, bound_tasks, validate_artifact
 from .store import ArtifactRef, LocalStore
 
@@ -40,15 +41,25 @@ def _regular_tree(path: Path) -> None:
         raise IntegrityError(f"symlinked flow path is not allowed: {path}")
 
 
-def _spec(project, name: str) -> tuple[FlowSpec, Path]:
-    if (not name.isidentifier() or keyword.iskeyword(name)
+def _local_name(name: str) -> None:
+    if (not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name)
             or (name.startswith("__") and name.endswith("__"))):
         raise FlowError("local flow name must be a non-reserved Python identifier")
-    root = project.root / "flows"
-    sidecar = root / f"{name}.toml"
+
+
+def _spec(project, name: str) -> tuple[FlowSpec, Path]:
+    _local_name(name)
+    return _read_spec(flow_metadata_path(project, name))
+
+
+def _read_spec(sidecar: Path, expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path]:
+    root = sidecar.parent
     _regular_tree(sidecar)
     try:
-        data = tomllib.loads(sidecar.read_text(encoding="utf-8"))
+        raw = sidecar.read_bytes()
+        if expected_metadata_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_metadata_sha256:
+            raise FlowError("flow metadata changed on disk; reload before running")
+        data = tomllib.loads(raw.decode("utf-8"))
         spec = FlowSpec.from_mapping(data.get("flow", data))
     except (OSError, ValueError) as exc:
         raise FlowError(f"cannot read flow metadata: {exc}") from exc
@@ -57,6 +68,26 @@ def _spec(project, name: str) -> tuple[FlowSpec, Path]:
     if not source.is_file():
         raise FlowError(f"flow source does not exist: {source}")
     return spec, source
+
+
+def _flow_snapshot(config, name: str, *, expected_source_sha256: str | None = None,
+                   expected_metadata_sha256: str | None = None) -> tuple[FlowSpec, Path, bytes]:
+    """Recover and capture one revision before resolving pins or running user code."""
+    from .authoring import _process_lock, _recover_journal
+
+    _local_name(name)
+    sidecar = flow_metadata_path(config, name)
+    try:
+        with _process_lock(sidecar.parent):
+            _recover_journal(sidecar)
+            spec, source = _read_spec(sidecar, expected_metadata_sha256)
+            # Keep Python's encoding and size support independent of authoring limits.
+            raw = source.read_bytes()
+            if expected_source_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_source_sha256:
+                raise FlowError("flow source changed on disk; reload before running")
+            return spec, source, raw
+    except OSError as exc:
+        raise FlowError(f"cannot read flow source: {exc}") from exc
 
 
 def _pins(project, spec):
@@ -143,7 +174,7 @@ _PIN_SCRIPT = (
 )
 
 
-def _run_flow_tests(project, name, source, raw, pins) -> None:
+def _run_flow_tests(project, name, source, raw, pins, spec) -> None:
     tests = project.root / "tests" / "flows" / name
     _regular_tree(tests)
     if not tests.is_dir():
@@ -154,6 +185,10 @@ def _run_flow_tests(project, name, source, raw, pins) -> None:
         (sandbox / "flows" / "__init__.py").write_text("")
         snapshot = sandbox / "flows" / source.name
         snapshot.write_bytes(raw)
+        # The snapshot is a coherent local project, so generated tests can use
+        # the same public loader for default, custom and external source roots.
+        metadata = '[flow]\n' + ''.join(f'{key} = {json.dumps(value)}\n' for key, value in spec.to_mapping().items())
+        (sandbox / "flows" / f"{name}.toml").write_text(metadata, encoding="utf-8")
         shutil.copytree(tests, sandbox / "tests")
         (sandbox / "weavem.toml").write_text("[weavem]\n")
         script = _PIN_SCRIPT + (
@@ -217,12 +252,11 @@ def test_flow(name, *, project=None, work_dir=None) -> None:
 def build_flow(name, *, project=None, work_dir=None) -> ArtifactRef:
     require_supported_runtime()
     config = resolve_project(project, work_dir=work_dir)
-    spec, source = _spec(config, name)
+    spec, source, raw = _flow_snapshot(config, name)
     # This gate is before imports, tests, workspace creation, or any publication.
     pins, deps = _pins(config, spec)
-    raw = source.read_bytes()
     config.work_dir.mkdir(parents=True, exist_ok=True)
-    _run_flow_tests(config, name, source, raw, pins)
+    _run_flow_tests(config, name, source, raw, pins, spec)
     digest = source_digest(raw, spec.to_mapping() | {"task_dependencies": list(deps)})
     leaf = f"_weavem_flow_{digest}"
     stage = Path(tempfile.mkdtemp(prefix="flow-candidate-", dir=config.work_dir))
@@ -365,19 +399,23 @@ def load_flow(flow_id, version, *, store=None, project=None):
         current = validate_flow(ref, store=actual)
         if current.to_json_bytes() != identity:
             raise IntegrityError("published flow manifest changed after load")
-        with bound_tasks(_release_pins(current, actual)):
-            return source_flow.fn(*args, **kwargs)
+        from .observation import _invocation
+        with _invocation('flow', flow=current.flow_id, version=current.version, source_kind='release'):
+            with bound_tasks(_release_pins(current, actual)):
+                return source_flow.fn(*args, **kwargs)
 
     wrapped = source_flow.with_options()
     wrapped.fn = pinned
+    from .observation import _emit
+    _emit('flow.loaded', flow=manifest.flow_id, version=manifest.version, source_kind='release')
     return wrapped
 
 
-def load_local_flow(name, *, project=None):
-    """Load editable flow code; alias bindings stay anchored to the selected project."""
+def load_local_flow(name, *, project=None, expected_source_sha256=None, expected_metadata_sha256=None):
+    """Load editable flow code, optionally pinning the exact bytes before import."""
     config = resolve_project(project)
-    spec, source = _spec(config, name)
-    raw = source.read_bytes()
+    spec, source, raw = _flow_snapshot(config, name, expected_source_sha256=expected_source_sha256,
+                                       expected_metadata_sha256=expected_metadata_sha256)
     # Every local load is an independent source snapshot, not an immutable release.
     leaf = "_weavem_local_flow_" + hashlib.sha256(str(source).encode() + raw).hexdigest() + f"_{time.time_ns()}"
     loader = importlib.util.spec_from_file_location(leaf, source)
@@ -397,11 +435,15 @@ def load_local_flow(name, *, project=None):
 
     @functools.wraps(value.fn)
     def local(*args, **kwargs):
-        with bound_project(config):
-            return value.fn(*args, **kwargs)
+        from .observation import _invocation
+        with _invocation('flow', flow=spec.flow_id, version=spec.version, source_kind='local'):
+            with bound_project(config):
+                return value.fn(*args, **kwargs)
 
     wrapped = value.with_options()
     wrapped.fn = local
+    from .observation import _emit
+    _emit('flow.loaded', flow=spec.flow_id, version=spec.version, source_kind='local')
     return wrapped
 
 

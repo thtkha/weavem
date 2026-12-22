@@ -60,6 +60,16 @@ combination. An offline wheelhouse must contain all transitive dependencies, not
 only the Weavem wheel. Do not disable TLS verification or paste index credentials
 into logs. Ask your environment administrator if access is restricted.
 
+**Pip warns about a yanked Zig wheel or doctor reports a compiler mismatch**
+
+The published Weavem `0.1.0a2` pins `ziglang==0.17.0`. A warning about the
+[partial upload](https://pypi.org/project/ziglang/0.17.0/) alone does not mean
+an existing installation is broken. Run `python -m pip check` and `weavem doctor`
+in that environment. If the index cannot supply the exact pin, use an approved
+wheelhouse with that dependency or [install 0.1.0a3](getting-started.md#2-create-and-install-into-an-environment)
+in a fresh environment. Weavem `0.1.0a3` expects `ziglang==0.17.0.post0`.
+Do not override one version's dependencies with the other's.
+
 ## Project selection and bindings
 
 **A task/flow is missing, or the wrong store is selected**

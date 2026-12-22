@@ -148,9 +148,27 @@ PY
 
 The final Python assertion proves that the consumer loaded the compiled module
 from its copied store. It does not import the author's task source or rebuild it.
-For a real colleague handoff, send the extracted `task-store/` together with
-the matching framework wheel (and an offline dependency wheelhouse if needed),
-not the author virtual environment.
+
+## Reuse without the author project
+
+Give the recipient the matching framework wheel and the complete extracted
+`task-store/` from step 4, including `_flows/`, task payloads and manifests.
+The author's editable project, build directory and virtual environment can stay
+on the author's machine. A published flow still contains its Python payload.
+
+On a compatible machine with the same Python minor version, follow the
+[installation guide](getting-started.md) in a fresh workspace. Install any
+task-specific dependencies and place the supplied store at
+`weavem-workspace/task-store/`. Run the released flow from that workspace with
+the environment active.
+
+```bash
+python -I -m weavem flow run text.process_documents==1.1.0 --release \
+  --store "$PWD/task-store" --params '{"text":" Hello WORLD "}'
+```
+
+Expect `"hello world"`. The flow pins `text.normalize==1.1.0` in the copied store.
+No author checkout, task alias setup or compilation is needed to run it.
 
 ## Native limits and safety
 

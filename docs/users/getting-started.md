@@ -2,9 +2,13 @@
 
 [Documentation index](index.md) · Next: [your first project](authoring-guide.md)
 
-Use this guide to install **Weavem 0.1.0a2** for application development, without
-cloning its source. By the end, you will have an isolated Python environment,
-a verified installation, and a workspace ready for the tutorial.
+Install **Weavem 0.1.0a3** from your package index if available, or use a
+trusted local wheel. Neither path requires a source checkout. Use a fresh
+workspace and virtual environment so older installations stay intact.
+
+If you share a task store with other machines, follow the
+[upgrade order for a2 projects](artifact-contract.md#upgrading-from-010a2)
+before publishing a task built with a3.
 
 ## Before you start
 
@@ -17,8 +21,8 @@ You need:
 - Write access to your workspace, temporary/build directories, and release store.
 - Permission for Prefect to start a local loopback service. No hosted Prefect
   account is needed for this tutorial.
-- Access to PyPI for Weavem and its dependencies, or a trusted release wheel
-  with a complete compatible offline wheelhouse.
+- Access to a package index for dependencies or a complete compatible offline
+  wheelhouse. If the index lacks Weavem `0.1.0a3`, obtain a trusted local wheel.
 
 Check which interpreter `python3` selects:
 
@@ -46,11 +50,6 @@ existing project. Keep this terminal open for the following steps.
 
 ## 2. Create and install into an environment
 
-**Publication status:** the public promotion of `0.1.0a2` is pending. Use the
-GitHub-wheel alternative below until the maintainer confirms the PyPI upload.
-The public instructions apply after publication; they are not a claim that an
-upload has already happened.
-
 Run these commands from `weavem-workspace`:
 
 ```bash
@@ -63,63 +62,44 @@ Expected: pip resolves to `.venv`. If venv creation fails or pip is absent, foll
 [environment recovery](troubleshooting.md#python-environment). Do not switch to
 global `sudo pip` installation.
 
-### Install from PyPI after publication
+Choose **one** installation path below. The tutorial uses `WEAVEM_WHEEL` to
+install that same framework wheel into a second, independent environment.
+It is a shell variable for these instructions, not a Weavem setting.
+
+### Install 0.1.0a3 from a package index
+
+Use these commands if PyPI or your configured index offers `0.1.0a3`. The
+second command saves a copy of the wheel for the consumer environment.
 
 ```bash
-python -m pip install --pre 'weavem==0.1.0a2'
-python -m pip check
-python -c 'from importlib.metadata import version; print(version("weavem"))'
-```
-
-Expected: no broken requirements and version `0.1.0a2`. The explicit version pin
-selects this alpha rather than an unrelated later release. No GitHub account,
-Weavem account, source clone, registry, or Docker installation is needed.
-If pip cannot find this version, stop and check the
-[PyPI release page](https://pypi.org/project/weavem/0.1.0a2/); do not substitute a
-similarly named package or bypass Python compatibility checks.
-
-The cross-project tutorial creates a second environment using the same wheel.
-Retain a copy in this workspace:
-
-```bash
+python -m pip install --pre 'weavem==0.1.0a3'
 python -m pip download --no-deps --only-binary=:all: --pre \
-  --dest downloads 'weavem==0.1.0a2'
-export WEAVEM_WHEEL="$PWD/downloads/weavem-0.1.0a2-py3-none-any.whl"
+  --dest downloads 'weavem==0.1.0a3'
+export WEAVEM_WHEEL="$PWD/downloads/weavem-0.1.0a3-py3-none-any.whl"
 test -f "$WEAVEM_WHEEL"
 ```
 
-`WEAVEM_WHEEL` is the absolute path used by the tutorial's consumer setup; it is
-not a Weavem configuration setting. The PyPI upload uses the same bytes as the
-original GitHub `0.1.0a2` wheel. Its embedded README still describes the historical
-private release; these current repository instructions explain public distribution.
+Continue to [verify the installation](#verify-the-installation). If your index
+does not carry this version, use a trusted local wheel or wait for availability.
+Keep the version pin and Python compatibility checks in place.
 
-### Alternative: install the verified GitHub wheel
+### Install 0.1.0a3 from a local wheel
 
-Open the [0.1.0a2 release](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2)
-and save these two assets into `weavem-workspace/downloads/`:
-
-- `weavem-0.1.0a2-py3-none-any.whl`
-- `SHA256SUMS`
-
-While the repository remains private, GitHub requires repository access; obtain
-the files from the maintainer if necessary. After the repository becomes public,
-these assets can be downloaded anonymously. Do not treat that visibility change
-as proof that PyPI publication has also finished.
-
-With `.venv` active, run:
+Obtain the wheel and its expected SHA-256 from a trusted build.
+Copy `weavem-0.1.0a3-py3-none-any.whl` into `downloads/` and compare the
+printed digest with the supplied value. Stop on any mismatch.
 
 ```bash
-(cd downloads && sha256sum -c SHA256SUMS)
-export WEAVEM_WHEEL="$PWD/downloads/weavem-0.1.0a2-py3-none-any.whl"
-python -m pip install "$WEAVEM_WHEEL"
-python -m pip check
-python -c 'from importlib.metadata import version; print(version("weavem"))'
+export WEAVEM_WHEEL="$PWD/downloads/weavem-0.1.0a3-py3-none-any.whl"
+sha256sum "$WEAVEM_WHEEL"
 ```
 
-Expected: `weavem-0.1.0a2-py3-none-any.whl: OK`, no broken requirements, and
-version `0.1.0a2`. Stop on a mismatch or missing asset. Obtain a fresh copy from
-the same trusted release; never edit the manifest to make verification pass.
-Checksums detect changed bytes, not publisher authenticity.
+Install the verified file with its declared dependencies. If you are offline,
+use the [wheelhouse command](#offline-installation) instead.
+
+```bash
+python -m pip install "$WEAVEM_WHEEL"
+```
 
 ### Offline installation
 
@@ -130,6 +110,20 @@ platform containing Weavem **and every transitive dependency**. With
 replacing the illustrative path with the supplied wheelhouse. The consumer setup
 later in the tutorial needs the same offline options, or pip's corresponding
 `PIP_NO_INDEX` and `PIP_FIND_LINKS` environment settings.
+
+### Verify the installation
+
+Run these checks after either installation path.
+
+```bash
+python -m pip check
+python -c 'from importlib.metadata import version; print(version("weavem"), version("ziglang"))'
+```
+
+Expect no broken requirements and `0.1.0a3 0.17.0.post0`. Weavem checks the
+exact [Zig package version](https://pypi.org/project/ziglang/0.17.0.post0/)
+when building native tasks. For older environments, see the
+[0.1.0a2 compiler guidance](troubleshooting.md#python-environment).
 
 ## 3. Keep tutorial state local
 
@@ -164,10 +158,11 @@ weavem --help
 weavem doctor --work-dir .artifacts/native-check
 ```
 
-Expected: help lists the project, task, flow, and doctor commands; doctor returns
-JSON identifying the compiler, headers, Python version, and target after compiling
-and importing a tiny native extension. It installs no OS packages and needs no
-system compiler on supported configurations. Stop on failure and consult
+Help lists the project, task, flow and doctor commands. Doctor compiles and
+imports a tiny native extension, then prints JSON with the Python version,
+headers, target and compiler. Look for `"compiler": "ziglang==0.17.0.post0"`.
+Doctor installs no OS packages and needs no system compiler on supported
+configurations. Stop on failure and consult
 [native troubleshooting](troubleshooting.md#native-builds).
 
 The installed tools include the native compiler and header bundles. Your own
@@ -184,7 +179,7 @@ Your starting layout is:
 
 ```text
 weavem-workspace/
-├── downloads/             # wheel and SHA256SUMS
+├── downloads/             # selected wheel and any supplied checksum file
 ├── .venv/                 # installed author environment
 └── .artifacts/            # local state, caches, and native check work
 ```

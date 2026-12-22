@@ -13,6 +13,7 @@ class ProjectConfig:
     store_path: Path
     work_dir: Path
     config_path: Path | None = None
+    flow_paths: tuple[Path, ...] = ()
 
 
 def _bound(root: Path, value: str | Path) -> Path:
@@ -32,7 +33,7 @@ def _read_config(path: Path | None) -> dict[str, object]:
     section = data.get("weavem", {}) if "weavem" in data else {key: value for key, value in data.items() if key != "tasks"}
     if not isinstance(section, dict):
         raise ContractError("weavem.toml must contain a table")
-    allowed = {"store", "store_path", "work_dir", "artifacts_dir"}
+    allowed = {"store", "store_path", "work_dir", "artifacts_dir", "flow_paths"}
     unknown = set(section) - allowed
     if unknown:
         raise ContractError(f"unknown project config fields: {', '.join(sorted(unknown))}")
@@ -78,5 +79,23 @@ def resolve_project(project: str | Path | None = None, *, cwd: str | Path | None
                     raise ContractError(f"{key} must be a string")
                 return _bound(root, value)
         return root / default
+    # Leave the implicit flows/ path lexical. Local flow discovery checks it
+    # before use, while store-only consumers need no access to this directory.
+    raw_paths = settings.get("flow_paths")
+    if raw_paths is not None and (not isinstance(raw_paths, list) or not raw_paths
+            or any(not isinstance(path, str) or not path.strip() for path in raw_paths)):
+        raise ContractError("flow_paths must be a non-empty array of directory strings")
+    paths = []
+    for value in raw_paths or ():
+        lexical = Path(value).expanduser()
+        if not lexical.is_absolute():
+            lexical = root / lexical
+        # Check before resolve(): normalization must not conceal symlink roots.
+        if any(part.is_symlink() for part in (lexical, *lexical.parents)):
+            raise ContractError(f"symlinked flow directory is not allowed: {lexical}")
+        normalized = lexical.resolve()
+        if normalized not in paths:
+            paths.append(normalized)
     return ProjectConfig(root=root, store_path=choice(store, "WEAVEM_STORE", ("store", "store_path"), "task-store"),
-                         work_dir=choice(work_dir, "WEAVEM_ARTIFACTS_DIR", ("work_dir", "artifacts_dir"), ".artifacts"), config_path=config_path)
+                         work_dir=choice(work_dir, "WEAVEM_ARTIFACTS_DIR", ("work_dir", "artifacts_dir"), ".artifacts"),
+                         config_path=config_path, flow_paths=tuple(paths) or (root / "flows",))
