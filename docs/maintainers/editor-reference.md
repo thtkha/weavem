@@ -1,10 +1,9 @@
 # Unreleased visual editor reference
 
-> **Scope:** source-tree reference for the `feat/editor-core-contracts` integration branch and its unreleased candidate distributions; the earlier prototype remains preserved separately.
-> It documents an unreleased editor feature and does not alter the released user
-> contract. Start with the human-facing [editor guide](../../ui/README.md) and
-> use the [local execution walkthrough](../../examples/editor-local/README.md)
-> for the end-to-end sample.
+> **Scope:** reference for the unreleased integrated editor and its locally
+> built candidate distributions. The installed sales example starts in the
+> [editor guide](../../ui/README.md). The earlier native example uses the
+> [source walkthrough](../../examples/editor-local/README.md).
 
 The editor is local-first and code-first. Its UI reads task/flow information,
 saves the supported visual subset as ordinary Python flow files, and invokes the
@@ -25,7 +24,8 @@ The bridge and worker use the launching Python interpreter (`sys.executable`).
 Workers preserve the caller's ordinary environment and Prefect profile; no task
 dependencies or virtual environments are provisioned automatically. Session
 metadata includes `environment.pythonExecutable`, `pythonVersion`, and
-`weavemVersion`; the UI exposes them under **Project environment**. The project is
+`weavemVersion`; the UI exposes them in the disclosure labelled with the
+connected project name. The project is
 selected at startup, not by an arbitrary filesystem path sent from the browser.
 
 On an untouched startup the UI connects and lists real flows without opening or
