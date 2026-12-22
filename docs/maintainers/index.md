@@ -30,7 +30,7 @@ maintainer test material, not the official first-project tutorial.
 
 ## Maintenance procedures
 
-- [Local `0.1.0a3` release notes and protected PyPI promotion](releasing.md).
+- [`0.1.0a3` release notes and protected PyPI promotion](releasing.md).
 - [Published `0.1.0a2` wheel and archived promotion procedure](releasing.md#010a2-published-on-pypi).
 - [Historical private GitHub release procedure](releasing-private-legacy.md).
 - [0.1.0a2 release](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2).

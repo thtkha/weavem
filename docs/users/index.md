@@ -4,10 +4,9 @@ Build a project locally, turn useful functions into reusable tasks, and compose
 those tasks into flows. Publish only when you want an immutable version to reuse
 or share. A folder is enough; there is no mandatory registry or Weavem server.
 
-These guides cover the published **Weavem 0.1.0a2** headless framework. The
-[installation guide](getting-started.md) also explains how to test the local
-**0.1.0a3** candidate with its corrected compiler dependency. Both use the same
-task and flow commands. The API is alpha and may change in later releases.
+These guides cover the **Weavem 0.1.0a3** headless framework. The
+[installation guide](getting-started.md) covers both a package index and a
+local wheel. The API is alpha and may change in later releases.
 Developers and coding assistants can follow the same examples and reference.
 
 ## Start here

@@ -1,6 +1,6 @@
 # Reference
 
-This reference describes the released Weavem `0.1.0a2` interface. Start with
+This reference describes the Weavem `0.1.0a3` interface. Start with
 the [authoring guide](authoring-guide.md) for a complete working example. The
 [artifact contract](artifact-contract.md) is the authoritative reference for
 generated release files and their integrity rules.

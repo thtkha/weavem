@@ -16,8 +16,8 @@ Follow [Install Weavem](getting-started.md) first. In your writable workspace,
 check that the installation settings are still active.
 
 - Activate the workspace virtual environment.
-- Set `WEAVEM_WHEEL` to the **absolute** path of the same wheel you installed
-  (published `0.1.0a2` or local candidate `0.1.0a3`).
+- Set `WEAVEM_WHEEL` to the **absolute** path of the `0.1.0a3` wheel you
+  saved in the installation guide.
 - Keep `PREFECT_HOME` under the workspace, such as `$PWD/.artifacts/prefect`.
 - Set `PREFECT_SERVER_ANALYTICS_ENABLED=false`.
 

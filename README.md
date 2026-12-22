@@ -20,29 +20,45 @@ to use a released wheel.
 2. [Create, test, run, publish, and reuse a project](docs/users/authoring-guide.md).
 3. [Build a native task release](docs/users/native-authoring.md).
 
-**[0.1.0a2 is published on PyPI](https://pypi.org/project/weavem/0.1.0a2/).**
-The API is still in alpha. To try the published wheel in a fresh directory, use
-standard GIL-enabled, non-debug **CPython 3.12–3.15 on Linux x86_64 with glibc
-2.28+**. See [support limits](docs/users/limitations.md).
+### Install Weavem 0.1.0a3
+
+This alpha supports standard GIL-enabled, non-debug **CPython 3.12–3.15 on
+Linux x86_64 with glibc 2.28+**. See [support limits](docs/users/limitations.md).
+Create a virtual environment in a fresh directory.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --pre 'weavem==0.1.0a2'
+```
+
+If your package index offers `0.1.0a3`, install the pinned version.
+
+```bash
+python -m pip install --pre 'weavem==0.1.0a3'
+```
+
+If you have a local wheel instead, place it in the current directory and
+verify its SHA-256 against the trusted build record before installing it.
+
+```bash
+python -m pip install ./weavem-0.1.0a3-py3-none-any.whl
+```
+
+After either installation, check the dependencies and native compiler.
+
+```bash
 python -m pip check
 weavem doctor
 ```
 
-**0.1.0a3 is a local candidate.** It pins `ziglang==0.17.0.post0` for native
-builds. The Zig maintainers [yanked 0.17.0](https://pypi.org/project/ziglang/0.17.0/)
-after a partial upload. An exact a2 install can still work, though pip may warn
-about the yanked dependency. To test a3, use the
-[local wheel instructions](docs/users/getting-started.md#test-the-local-010a3-candidate)
-in a separate environment.
+Doctor should report `ziglang==0.17.0.post0`. This replaces the compiler pin in
+[Weavem 0.1.0a2](https://pypi.org/project/weavem/0.1.0a2/). The Zig maintainers
+[yanked 0.17.0](https://pypi.org/project/ziglang/0.17.0/) after a partial upload.
+Existing a2 installations can still work.
 
-The experimental `prototype/node-editor` branch is not part of `0.1.0a2` or the
-`0.1.0a3` candidate. Both cover the headless framework and exclude later core
-changes. A consumer can [run a released flow](docs/users/native-authoring.md#reuse-without-the-author-project)
+The experimental `prototype/node-editor` branch is not part of `0.1.0a2` or
+`0.1.0a3`. Both cover the headless framework and exclude later core changes.
+A consumer can [run a released flow](docs/users/native-authoring.md#reuse-without-the-author-project)
 from a copied `task-store/` without the author's project or a rebuild.
 
 Weavem supplies its native compiler and verified headers. Initial installation

@@ -1,16 +1,16 @@
 # Weavem release notes and PyPI promotion
 
-## 0.1.0a3 local candidate
+## 0.1.0a3 compiler dependency
 
 This headless alpha corrects the managed compiler dependency. The Zig
 maintainers [yanked `0.17.0`](https://pypi.org/project/ziglang/0.17.0/) after
-a partial upload. An exact a2 install can still succeed with a warning. The
-candidate pins [`ziglang==0.17.0.post0`](https://pypi.org/project/ziglang/0.17.0.post0/)
+a partial upload. An exact a2 install can still succeed with a warning.
+Weavem `0.1.0a3` pins [`ziglang==0.17.0.post0`](https://pypi.org/project/ziglang/0.17.0.post0/)
 in package metadata and checks the same version during the native probe.
 It excludes the experimental editor and later core changes. Preserve the a2
 tag, wheel and checksums.
 
-Follow the [local wheel instructions](../users/getting-started.md#test-the-local-010a3-candidate)
+Follow the [local wheel instructions](../users/getting-started.md#install-010a3-from-a-local-wheel)
 in a clean environment. Confirm the installed versions and run
 `python -m pip check` and `weavem doctor`, then run the
 [installed-wheel documentation check](index.md#maintain-the-user-documentation).
