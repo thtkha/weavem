@@ -16,7 +16,7 @@ class PackagingTests(unittest.TestCase):
         dependencies = self.package["project"]["dependencies"]
         self.assertIn("Cython==3.3.0", dependencies)
         self.assertIn("setuptools==84.0.0", dependencies)
-        self.assertIn("ziglang==0.17.0", dependencies)
+        self.assertIn("ziglang==0.17.0.post0", dependencies)
 
     def test_native_extra_remains_a_compatible_no_op(self) -> None:
         self.assertEqual(self.package["project"]["optional-dependencies"]["native"], [])

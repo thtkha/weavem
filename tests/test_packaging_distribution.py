@@ -115,5 +115,5 @@ class PackagingDistributionTests(unittest.TestCase):
         self.assertIn("fastapi==0.143.0", requirements)
         self.assertIn("Cython==3.3.0", requirements)
         self.assertIn("setuptools==84.0.0", requirements)
-        self.assertIn("ziglang==0.17.0", requirements)
+        self.assertIn("ziglang==0.17.0.post0", requirements)
         self.assertIn("native", metadata.get_all("Provides-Extra", []))
