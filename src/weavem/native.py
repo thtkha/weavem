@@ -20,6 +20,8 @@ import tempfile
 
 from .contracts import require_supported_runtime
 
+_ZIGLANG_VERSION = "0.17.0.post0"
+
 
 class NativeError(RuntimeError):
     pass
@@ -88,8 +90,8 @@ def _prepare(work: Path) -> tuple[list[str], dict[str, str], dict[str, str]]:
         version = importlib.metadata.version("ziglang")
     except importlib.metadata.PackageNotFoundError as exc:
         raise NativeError("Managed compiler is missing; reinstall Weavem with its declared dependencies.") from exc
-    if version != "0.17.0":
-        raise NativeError(f"Expected managed ziglang 0.17.0, found {version}; reinstall Weavem.")
+    if version != _ZIGLANG_VERSION:
+        raise NativeError(f"Expected managed ziglang {_ZIGLANG_VERSION}, found {version}; reinstall Weavem.")
     headers, pack = _headers(work)
     env = _environment(work)
     compiler = _compiler(work, headers)
@@ -105,7 +107,7 @@ def _prepare(work: Path) -> tuple[list[str], dict[str, str], dict[str, str]]:
     _run([sys.executable, "-I", "-c",
           "import importlib.util,sys; s=importlib.util.spec_from_file_location('_weavem_native_probe',sys.argv[1]); "
           "m=importlib.util.module_from_spec(s); s.loader.exec_module(m)", str(probe)], work, env)
-    return compiler, env, {"compiler": "ziglang==0.17.0", "headers": pack,
+    return compiler, env, {"compiler": f"ziglang=={version}", "headers": pack,
                            "target": "x86_64-linux-gnu.2.28", "debug_symbols": "stripped"}
 
 

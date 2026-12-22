@@ -108,6 +108,7 @@ class PackagingDistributionTests(unittest.TestCase):
                 metadata = BytesParser(policy=policy.default).parsebytes(archive.read(metadata_name))
                 self._assert_header_bundles(archive)
 
+        self.assertEqual(metadata["Version"], "0.1.0a3")
         requirements = metadata.get_all("Requires-Dist", [])
         self.assertEqual(set(metadata["Requires-Python"].split(",")), {">=3.12", "<3.16"})
         self.assertIn("Programming Language :: Python :: 3.15", metadata.get_all("Classifier", []))
@@ -115,5 +116,5 @@ class PackagingDistributionTests(unittest.TestCase):
         self.assertIn("fastapi==0.143.0", requirements)
         self.assertIn("Cython==3.3.0", requirements)
         self.assertIn("setuptools==84.0.0", requirements)
-        self.assertIn("ziglang==0.17.0", requirements)
+        self.assertIn("ziglang==0.17.0.post0", requirements)
         self.assertIn("native", metadata.get_all("Provides-Extra", []))

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "weavem"
-version = "0.1.0a2"
+version = "0.1.0a3"
 description = "Local-first, versioned task artifacts for Prefect flows"
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ requires-python = ">=3.12,<3.16"
 # Native task authoring is a first-class workflow, not an optional add-on.
 # Retain the verified FastAPI pin during the Prefect/Python support upgrade;
 # relaxing it requires a separate fresh installed-wheel orchestration gate.
-dependencies = ["prefect==3.9.0", "fastapi==0.143.0", "Cython==3.3.0", "setuptools==84.0.0", "ziglang==0.17.0"]
+dependencies = ["prefect==3.9.0", "fastapi==0.143.0", "Cython==3.3.0", "setuptools==84.0.0", "ziglang==0.17.0.post0"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Operating System :: POSIX :: Linux",
