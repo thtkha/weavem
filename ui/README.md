@@ -1,9 +1,9 @@
 # Weavem visual flow editor
 
-> **Unreleased private candidate.** This guide applies to the installed editor
-> from `07f5158deceb2c44ec23a645f3ed5ab6f5c3c6bb` and its clean sales review
-> example. The local wheel carries the same version as the published
-> `0.1.0a2` wheel. Use the private wheel identified by the review handoff.
+> **Unreleased private walkthrough.** The sales walkthrough evidence comes
+> from candidate 02 at `07f5158deceb2c44ec23a645f3ed5ab6f5c3c6bb`. The private
+> wheel carries version `0.1.0a2`. Use the archive and wheel digest identified
+> by the review handoff.
 
 The editor is a local authoring surface for ordinary Weavem flows. It reads a
 project's task bindings and saved flow files, then saves the supported visual
@@ -26,32 +26,35 @@ local user's permissions and may have side effects.
 
 ### Installed candidate: no frontend tooling
 
-Put the private wheel, the clean `review-example.zip` and the matching
-dependency wheelhouse in a private working directory. Compare the wheel's
-SHA-256 with the review handoff before installing. The following commands
-create a fresh environment and project copy with CPython 3.14.
+Extract the private review ZIP into a new local directory. It contains the
+private wheel, `sales-example.zip`, `manifest.json`, `START-HERE.txt` and
+`run_review.py`. From that directory, verify both files and create a fresh
+CPython 3.14 environment on Linux x86_64. The install command names the supplied
+wheel by its local path. Third-party dependencies may require network access to
+your Python package index.
 
 ```bash
-wheel="$PWD/weavem-0.1.0a2-py3-none-any.whl"
-example="$PWD/review-example.zip"
-wheelhouse="$PWD/wheelhouse"
-sha256sum "$wheel"
-review_dir=$(mktemp -d "$PWD/weavem-review.XXXXXXXX")
-python3.14 -m venv "$review_dir/venv"
-review_python="$review_dir/venv/bin/python"
-"$review_python" -m pip install --no-index --find-links "$wheelhouse" "$wheel"
-"$review_python" -m zipfile -e "$example" "$review_dir/project"
-export PREFECT_HOME="$review_dir/prefect"
-export WEAVEM_ARTIFACTS_DIR="$review_dir/runtime"
-export PREFECT_SERVER_ANALYTICS_ENABLED=false
-"$review_python" -m weavem editor --project "$review_dir/project" --port 0
+python3.14 -I run_review.py --verify-only
+python3.14 -m venv .venv
+.venv/bin/python -m pip install ./weavem-0.1.0a2-py3-none-any.whl
+.venv/bin/python -m pip check
+.venv/bin/python -I run_review.py
 ```
 
-Open the printed `127.0.0.1` URL. With `--port 0` the launcher chooses a
-free port. The wheel supplies the static UI and needs no Node or separate
-frontend server. Keep the terminal open and stop it with Ctrl+C. The
-disclosure named for the connected project shows its path, interpreter and
-versions. Workers use that interpreter and the configured Prefect environment.
+If you already have a compatible dependency wheelhouse, set `WHEELHOUSE` to
+that directory and use this offline install in place of the install line above.
+
+```bash
+.venv/bin/python -m pip install --no-index --find-links "$WHEELHOUSE" ./weavem-0.1.0a2-py3-none-any.whl
+```
+
+Open the printed `127.0.0.1` URL. The launcher checks both archive digests and
+the installed wheel, then extracts a fresh example and sets private runtime
+paths. It chooses a free loopback port and serves the packaged UI without Node.
+Keep the terminal open. Ctrl+C stops the bridge and discards this session's
+project and runtime. The disclosure named for the connected project shows its
+path, interpreter and versions. Workers use that interpreter and the configured
+Prefect environment.
 For your own trusted project, install its task dependencies in the same
 environment you use to run it headlessly.
 
@@ -116,12 +119,16 @@ is not a filesystem sandbox or a defense against a hostile local account.
    run ID, or **Full result** for the structured result.
 
 The review example saves to `pipelines/sales_forecast.py` as configured in
-`weavem.toml`. After stopping the editor, run the saved flow with the same
-interpreter.
+`weavem.toml`. To check headless parity before the launcher discards the project,
+keep the editor open. From the extracted review directory in a second terminal,
+use the `Project` path printed by the launcher and the same interpreter.
 
 ```bash
-cd "$review_dir/project"
-"$review_python" -m weavem flow run sales_forecast
+read -r -p 'Project path printed by the editor: ' review_project
+headless_dir=$(mktemp -d "$PWD/weavem-headless.XXXXXXXX")
+PREFECT_HOME="$headless_dir/prefect" WEAVEM_ARTIFACTS_DIR="$headless_dir/runtime" \
+  PREFECT_SERVER_ANALYTICS_ENABLED=false \
+  .venv/bin/python -I -m weavem --project "$review_project" flow run sales_forecast
 ```
 
 The editable subset is intentionally narrow: module-level Weavem task bindings,
@@ -312,9 +319,11 @@ release have distinct roles. See the [design contract](../DESIGN.md) and
 The clean sales example uses four local Python tasks. The design contract
 lists the wider candidate acceptance checks, including released task pins
 and shared-source handling. On Linux with CPython 3.14.10 and Chromium,
-the sales walkthrough verified that reviewing and cancelling left the
+the candidate 02 sales walkthrough verified that reviewing and cancelling left the
 project files intact, and that confirming changed only the intended Python
 expression while preserving the metadata. The CLI and Python loader matched
-the editor’s two saved results, 21 and 23. The Phase 1 gallery uses a
-synthetic simulation with its own signoff.
+the editor’s two saved results, 21 and 23. Candidate 02 also has a known
+canvas obstruction after **Fit View**, **Save** and **Run saved**. The private
+packaging rehearsal records the original viewport path. The Phase 1 gallery
+uses a synthetic simulation with its own signoff.
 [Live acceptance criteria](../DESIGN.md#live-editor-acceptance)
