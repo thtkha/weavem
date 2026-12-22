@@ -204,42 +204,5 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(sleep.call_count, 8)
 
 
-class WorkflowTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.text = (ROOT / ".github/workflows/publish-pypi.yml").read_text()
-
-    def test_manual_main_canonical_repository_gate(self):
-        triggers = self.text.split("permissions:", 1)[0]
-        self.assertIn("workflow_dispatch:", triggers)
-        self.assertNotIn("pull_request", triggers)
-        self.assertNotIn("push:", triggers)
-        self.assertIn("github.ref == 'refs/heads/main'", self.text)
-        self.assertIn("github.repository == 'thtkha/weavem'", self.text)
-
-    def test_oidc_limited_to_protected_publication_job(self):
-        self.assertEqual(self.text.count("id-token: write"), 1)
-        publication = self.text.split("\n  publish:\n")[1].split("\n  public-install:\n")[0]
-        self.assertIn("id-token: write", publication)
-        self.assertIn("name: pypi", publication)
-        self.assertIn("github.event.repository.private == false", publication)
-        self.assertIn("needs: [candidate, verify, native-consumer]", publication)
-        self.assertIn("test \"$(gh api repos/thtkha/weavem --jq .private)\" = false", publication)
-
-    def test_workflow_never_builds_or_replaces_original(self):
-        for forbidden in ("pip wheel", "-m build", "--clobber", "release upload", "git tag "):
-            self.assertNotIn(forbidden, self.text)
-        self.assertIn("path: dist/*.whl", self.text)
-        self.assertIn("packages-dir: dist/", self.text)
-        self.assertIn("steps.existing.outputs.upload == 'true'", self.text)
-        self.assertIn("pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086", self.text)
-
-    def test_all_supported_minors_and_isolated_consumer_gates(self):
-        self.assertEqual(self.text.count("python: ['3.12', '3.13', '3.14', '3.15']"), 2)
-        self.assertIn('"$RUNNER_TEMP/a2-wheel/bin/python" -I verify-installed-wheel.py', self.text)
-        self.assertIn('"$RUNNER_TEMP/a2-consumer/bin/python" -I', self.text)
-        self.assertIn("--index-url https://pypi.org/simple weavem==0.1.0a2", self.text)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,191 +1,142 @@
-name: Publish original a2 to PyPI
+name: Promote verified Weavem 0.1.0a3 to PyPI
 'on':
   workflow_dispatch:
-permissions:
-  contents: read
+    inputs:
+      run_id:
+        description: Successful verify.yml push run ID on main
+        type: string
+        required: true
+      source_sha:
+        description: Reviewed 40-character main commit SHA
+        type: string
+        required: true
+      artifact_id:
+        description: Raw wheel artifact ID from the verification summary
+        type: string
+        required: true
+      wheel_sha256:
+        description: Lowercase wheel SHA-256 from the verification summary
+        type: string
+        required: true
+permissions: {}
 concurrency:
-  group: pypi-original-a2
+  group: pypi-weavem-0.1.0a3
   cancel-in-progress: false
+env:
+  VERIFY_RUN_ID: ${{ inputs.run_id }}
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  ARTIFACT_ID: ${{ inputs.artifact_id }}
+  WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
+  WHEEL: weavem-0.1.0a3-py3-none-any.whl
 jobs:
   candidate:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'thtkha/weavem'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.repository == 'thtkha/weavem' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      attempt: ${{ steps.guard.outputs.attempt }}
+      upload: ${{ steps.guard.outputs.upload }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Check the fixed promotion guards
-        run: python -m unittest discover -s tests -p test_promote_pypi_a2.py -v
-      - name: Download and pin the existing release, without rebuilding
+          persist-credentials: false
+      - name: Require the reviewed source and successful main verification
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/promote-pypi-a2.py download \
-            --dist "$RUNNER_TEMP/original-a2" --publish-dir dist \
-            | tee "$RUNNER_TEMP/original-a2-receipt.json"
-      - uses: actions/upload-artifact@v7
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -I scripts/promote-pypi-a3.py preflight
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: original-a2-wheel
-          path: dist/*.whl
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: original-a2-receipt
-          path: ${{ runner.temp }}/original-a2-receipt.json
-          if-no-files-found: error
-  verify:
-    needs: candidate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.12', '3.13', '3.14', '3.15']
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: original-a2-wheel
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          artifact-ids: ${{ inputs.artifact_id }}
+          skip-decompress: true
+          digest-mismatch: error
           path: dist
-      - name: Verify and install the original wheel in a fresh environment
+      - name: Inspect the verified wheel before requesting approval
         run: |
-          python scripts/promote-pypi-a2.py verify --dist dist
-          python -m venv "$RUNNER_TEMP/a2-wheel"
-          "$RUNNER_TEMP/a2-wheel/bin/python" -m pip --isolated install dist/*.whl
-          "$RUNNER_TEMP/a2-wheel/bin/python" -m pip check
-          cp scripts/verify-installed-wheel.py "$RUNNER_TEMP/verify-installed-wheel.py"
-          cd "$RUNNER_TEMP"
-          "$RUNNER_TEMP/a2-wheel/bin/python" -I verify-installed-wheel.py --work-dir "$RUNNER_TEMP/a2-installed"
-      - name: Prepare native artifacts for a separate consumer runner
-        run: |
-          mkdir "$RUNNER_TEMP/a2-handoff"
-          cp -a "$RUNNER_TEMP/a2-installed/consumer/task-store" "$RUNNER_TEMP/a2-handoff/store"
-          cp "$RUNNER_TEMP/a2-installed/result.json" "$RUNNER_TEMP/a2-handoff/producer-result.json"
-          cp scripts/verify-native-handoff.py "$RUNNER_TEMP/a2-handoff/verify-native-handoff.py"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: a2-native-handoff-${{ matrix.python }}
-          include-hidden-files: true
-          path: ${{ runner.temp }}/a2-handoff
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: a2-install-evidence-${{ matrix.python }}
-          include-hidden-files: true
-          path: ${{ runner.temp }}/a2-installed
-          if-no-files-found: warn
-  native-consumer:
-    needs: [candidate, verify]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.12', '3.13', '3.14', '3.15']
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: original-a2-wheel
-          path: dist
-      - uses: actions/download-artifact@v8
-        with:
-          name: a2-native-handoff-${{ matrix.python }}
-          path: ${{ runner.temp }}/a2-handoff
-      - name: Consume the transferred native store without rebuilding
-        run: |
-          python scripts/promote-pypi-a2.py verify --dist dist
-          python -m venv "$RUNNER_TEMP/a2-consumer"
-          "$RUNNER_TEMP/a2-consumer/bin/python" -m pip --isolated install dist/*.whl
-          "$RUNNER_TEMP/a2-consumer/bin/python" -m pip check
-          "$RUNNER_TEMP/a2-consumer/bin/python" -I "$RUNNER_TEMP/a2-handoff/verify-native-handoff.py" \
-            --store "$RUNNER_TEMP/a2-handoff/store" \
-            --expected "$RUNNER_TEMP/a2-handoff/producer-result.json" \
-            --work-dir "$RUNNER_TEMP/a2-consumer-evidence"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: a2-consumer-evidence-${{ matrix.python }}
-          include-hidden-files: true
-          path: ${{ runner.temp }}/a2-consumer-evidence
-          if-no-files-found: warn
+          python3 -I scripts/promote-pypi-a3.py inspect --dist dist
+          printf 'Verified [run %s](https://github.com/thtkha/weavem/actions/runs/%s) on main at %s.\n\nArtifact %s — %s — SHA-256 %s\n' \
+            "$VERIFY_RUN_ID" "$VERIFY_RUN_ID" "$SOURCE_SHA" "$ARTIFACT_ID" "$WHEEL" "$WHEEL_SHA256" >> "$GITHUB_STEP_SUMMARY"
   publish:
-    if: github.event.repository.private == false
-    needs: [candidate, verify, native-consumer]
+    needs: candidate
+    if: needs.candidate.outputs.upload == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/weavem/0.1.0a2/
+      url: https://pypi.org/project/weavem/0.1.0a3/
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v8
-        with:
-          name: original-a2-wheel
-          path: dist
-      - name: Recheck publication identity and original bytes
+      # No checkout, installation, archive extraction or execution of candidate code.
+      - name: Recheck main and the run after approval, then copy only the verified bytes
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_ATTEMPT: ${{ needs.candidate.outputs.attempt }}
         run: |
-          python scripts/promote-pypi-a2.py context
-          test "$(gh api repos/thtkha/weavem --jq .private)" = false
-          python scripts/promote-pypi-a2.py verify --dist dist
-      - name: Refuse conflicting PyPI files or skip an identical prior publication
-        id: existing
-        run: python scripts/promote-pypi-a2.py pypi-status --github-output "$GITHUB_OUTPUT"
-      - name: Publish the exact verified wheel using Trusted Publishing
-        if: steps.existing.outputs.upload == 'true'
-        # Official pypa/gh-action-pypi-publish release/v1, resolved 2026-11-02.
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+          set -euo pipefail
+          repo=repos/thtkha/weavem
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          [[ "$VERIFIED_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          test "$(gh api "$repo" --jq .private)" = false
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$SOURCE_SHA"
+          test "$(gh api "$repo/actions/runs/$VERIFY_RUN_ID" --jq \
+            'select(.status == "completed" and .conclusion == "success") | .run_attempt')" = "$VERIFIED_ATTEMPT"
+          mkdir dist
+          gh api "$repo/actions/artifacts/$ARTIFACT_ID/zip" > "dist/$WHEEL"
+          printf '%s  dist/%s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
+      - name: Publish the verified wheel using Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
           verify-metadata: true
-      - name: Confirm PyPI exposes the original checksum
-        run: python scripts/promote-pypi-a2.py confirm-pypi
   public-install:
-    needs: publish
+    needs: [candidate, publish]
+    # An identical existing release also needs fresh anonymous installation evidence.
+    if: >-
+      !cancelled() && needs.candidate.result == 'success' &&
+      (needs.publish.result == 'success' ||
+       (needs.publish.result == 'skipped' && needs.candidate.outputs.upload == 'false'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install anonymously from public PyPI and run the installed-wheel gate
+      - name: Check PyPI metadata and download the one public wheel anonymously
         run: |
-          python scripts/promote-pypi-a2.py confirm-pypi
-          python -m venv "$RUNNER_TEMP/public-a2"
-          "$RUNNER_TEMP/public-a2/bin/python" -m pip --isolated install --no-cache-dir \
-            --index-url https://pypi.org/simple weavem==0.1.0a2
-          "$RUNNER_TEMP/public-a2/bin/python" -m pip check
-          cp scripts/verify-installed-wheel.py "$RUNNER_TEMP/verify-public-a2.py"
+          python -I scripts/promote-pypi-a3.py confirm-pypi
+          python -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
+            --index-url https://pypi.org/simple --dest dist weavem==0.1.0a3
+          python -I scripts/promote-pypi-a3.py inspect --dist dist
+      - name: Install those public bytes in a fresh environment outside the checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/public-a3"
+          cp scripts/verify-installed-wheel.py "$RUNNER_TEMP/verify-public-a3.py"
           cd "$RUNNER_TEMP"
-          "$RUNNER_TEMP/public-a2/bin/python" -I verify-public-a2.py --work-dir "$RUNNER_TEMP/public-a2-evidence"
-      - uses: actions/upload-artifact@v7
+          bin="$RUNNER_TEMP/public-a3/bin/python"
+          "$bin" -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple "$GITHUB_WORKSPACE/dist/$WHEEL"
+          "$bin" -m pip check
+          "$bin" -I verify-public-a3.py --work-dir "$RUNNER_TEMP/public-a3-evidence"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: public-a2-install-evidence
+          name: public-a3-install-evidence
           include-hidden-files: true
-          path: ${{ runner.temp }}/public-a2-evidence
+          path: ${{ runner.temp }}/public-a3-evidence
           if-no-files-found: warn
