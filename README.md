@@ -56,8 +56,20 @@ Doctor should report `ziglang==0.17.0.post0`. This replaces the compiler pin in
 [yanked 0.17.0](https://pypi.org/project/ziglang/0.17.0/) after a partial upload.
 Existing a2 installations can still work.
 
-The experimental `prototype/node-editor` branch is not part of `0.1.0a2` or
-`0.1.0a3`. Both cover the headless framework and exclude later core changes.
+### What's new in 0.1.0a3
+
+The headless framework can inspect a project without importing task code,
+turn a flow composition into ordinary Python, and reject a save if the flow
+has changed since it was opened. See the [release notes](docs/maintainers/releasing.md)
+for the new Python APIs and recovery behavior. The experimental
+`prototype/node-editor` branch is not part of `0.1.0a2` or `0.1.0a3`.
+
+**Upgrade machines that run tasks first.** Weavem a3 reads existing schema 1
+task manifests and builds new ones with schema 2. A machine running a2 cannot
+read those new manifests. Keep existing releases and pins intact. Follow the
+[upgrade guide](docs/users/artifact-contract.md#upgrading-from-010a2)
+before publishing new tasks into a shared store.
+
 A consumer can [run a released flow](docs/users/native-authoring.md#reuse-without-the-author-project)
 from a copied `task-store/` without the author's project or a rebuild.
 

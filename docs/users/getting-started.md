@@ -6,6 +6,10 @@ Install **Weavem 0.1.0a3** from your package index if available, or use a
 trusted local wheel. Neither path requires a source checkout. Use a fresh
 workspace and virtual environment so older installations stay intact.
 
+If you share a task store with other machines, follow the
+[upgrade order for a2 projects](artifact-contract.md#upgrading-from-010a2)
+before publishing a task built with a3.
+
 ## Before you start
 
 You need:

@@ -1,14 +1,47 @@
 # Weavem release notes and PyPI promotion
 
-## 0.1.0a3 compiler dependency
+## 0.1.0a3 headless core and compiler update
 
-This headless alpha corrects the managed compiler dependency. The Zig
-maintainers [yanked `0.17.0`](https://pypi.org/project/ziglang/0.17.0/) after
+This alpha includes the shared Python core. The visual editor remains on the
+separate `prototype/node-editor` branch.
+
+### Changes for application developers
+
+- `Project.open(path).inspect()` returns the definitions it can read and
+  diagnostics for individual problems without importing payloads. Use
+  `metadata()` when an invalid definition should fail the whole inspection.
+- `weavem.composition.validate_composition()` checks a flow description.
+  `emit_flow()` generates ordinary Python that runs through Prefect.
+- `weavem.authoring.read_flow()` returns a revision. Pass that revision to
+  `write_flow()` to detect competing edits. If a save was interrupted, the
+  core checks for pending changes even when another flow definition points
+  to the same Python source. It recovers a consistent version or refuses
+  the operation. Locking coordinates cooperating local writers. A conflicting
+  external edit or an ambiguous recovery journal can require manual resolution.
+- `weavem.observe()` lets an application receive execution events.
+  `weavem.TaskError` carries a task-specific error code and optional recovery
+  guidance. Prefect still controls retries.
+
+### Upgrade order
+
+Upgrade every environment that reads a shared task store before authors
+publish new tasks with a3. Both Python and Cython builds now write schema 2
+task manifests with callable interface metadata. A3 also reads unchanged
+schema 1 releases. A2 only reads schema 1. Source TOML and released flow
+manifests stay at schema 1. Existing pins remain valid without a rebuild.
+See the [upgrade and rollback instructions](../users/artifact-contract.md#upgrading-from-010a2).
+
+The supported Linux x86_64 builds use standard CPython 3.12–3.15 with
+`prefect==3.9.0` and `fastapi==0.143.0`. Use a fresh environment if an
+existing application requires different versions.
+
+### Compiler dependency
+
+The Zig maintainers [yanked `0.17.0`](https://pypi.org/project/ziglang/0.17.0/) after
 a partial upload. An exact a2 install can still succeed with a warning.
 Weavem `0.1.0a3` pins [`ziglang==0.17.0.post0`](https://pypi.org/project/ziglang/0.17.0.post0/)
 in package metadata and checks the same version during the native probe.
-It excludes the experimental editor and later core changes. Preserve the a2
-tag, wheel and checksums.
+Preserve the a2 tag, wheel and checksums.
 
 Follow the [local wheel instructions](../users/getting-started.md#install-010a3-from-a-local-wheel)
 in a clean environment. Confirm the installed versions and run

@@ -8,6 +8,9 @@ integrity rules in the [artifact contract](artifact-contract.md).
 
 - Standard, GIL-enabled, non-debug CPython 3.12–3.15.
 - Linux x86_64 with glibc 2.28 or newer.
+- Weavem 0.1.0a3 pins `prefect==3.9.0` and `fastapi==0.143.0`. The Python
+  versions above were tested with this pair. Other Prefect and FastAPI
+  combinations and external Prefect server versions are outside that coverage.
 - Python and Cython task backends, one implementation module, and one exported
   callable per task release.
 - Exact task and flow versions in local filesystem stores, including a copied or

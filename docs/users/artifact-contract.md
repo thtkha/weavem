@@ -1,9 +1,26 @@
 # Task and flow artifact contracts
 
-This page defines schema-1 release artifacts: what build produces, what publish
-stores, and what a consumer must preserve. It is independent of the Weavem
-package version and of an individual task or flow version. For source metadata
-and commands, see the [reference](reference.md).
+Weavem 0.1.0a3 builds schema 2 task manifests and schema 1 flow manifests.
+The schema identifies the file format. Tasks and flows have their own release
+versions. For source metadata and commands, see the [reference](reference.md).
+
+## Upgrading from 0.1.0a2
+
+1. Keep the existing store and exact task and flow pins. Install a3 in each
+   environment that reads the store, including CI and deployment environments.
+   Run a known pinned flow and compare its output with the previous result.
+2. Once every consumer has upgraded, update the environments that build tasks.
+   Publish new builds under fresh task versions. Rebind the affected aliases
+   and publish changed flows under new flow versions. Keep the old flow
+   releases, manifests and payloads together so their pinned digests still match.
+3. If any machine must stay on a2, keep it on flows that pin only schema 1
+   tasks. To roll back, restore those flow and task pins before switching the
+   runtime back to a2. Editing the schema number would invalidate the digest.
+
+A3 reads both task formats. A2 rejects schema 2. A schema 1 flow can pin a mix
+of schema 1 and schema 2 tasks when it runs on a3. The schema fields in
+`task.toml` and flow source metadata stay at `1`. Native tasks still require
+the matching Python minor version and platform.
 
 ## Terms
 
@@ -42,11 +59,12 @@ copying it.
 
 Generated task manifests use canonical JSON (sorted keys, compact separators,
 UTF-8, newline terminated). A reader rejects duplicate or unknown fields. Build
-writes every field below; fields marked “derived” are not author configuration.
+writes the fields below. A schema 1 task manifest omits `interface`.
 
 | Field | Meaning |
 | --- | --- |
-| `schema` | Artifact-schema version. Generated value is integer `1`; it is not the task version or Weavem package version. |
+| `schema` | Integer `2` for newly built tasks. Existing schema `1` manifests are also accepted. |
+| `interface` | Required in schema 2. Describes the exported callable from the source snapshot used for the build. Inspection can be incomplete. This information guides composition and does not enforce runtime types. |
 | `task_id` | Exact task identity from source metadata. |
 | `version` | Exact task release version from source metadata. |
 | `backend` | `python` or `cython`, identifying the payload form. |

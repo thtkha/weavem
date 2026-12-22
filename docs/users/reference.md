@@ -281,6 +281,37 @@ ABI, dependencies, or safety. It is a filesystem read, not an atomic snapshot;
 invalid definitions or pins fail the entire call. There is no `Project.task()`
 execution API and no Weavem API server.
 
+### Project inspection and flow authoring
+
+Use `Project.open(path).inspect()` to list the definitions that can be read
+even when another definition is invalid. Check `report["complete"]` and
+`report["diagnostics"]` before using the results. Invalid project configuration
+can still raise `ContractError`. Inspection does not execute task code.
+
+`weavem.composition.validate_composition(description)` validates a flow
+description and returns a plan. `weavem.composition.emit_flow(description)`
+returns ordinary Python source. A source interface can be incomplete, so
+test the flow with the intended inputs before publishing.
+
+Use `weavem.authoring.read_flow(name, project=path)` to read a local flow.
+Pass the returned `revision` as `expected_revision` to
+`weavem.authoring.write_flow(name, source, metadata, expected_revision, project=path)`.
+Use `None` only to create a new definition. On a `FlowConflictError`, keep
+your draft, read the current files and compare the changes before retrying.
+A read can recover an interrupted save. Definitions that share a Python file
+also share its edits.
+
+### Execution events and task failures
+
+Use `with weavem.observe(callback):` around a run to receive event dictionaries
+with execution identities. The synchronous callback may run on task threads.
+Protect any shared state it updates. Ordinary callback exceptions are recorded
+as diagnostics and do not change the task outcome.
+
+Raise `weavem.TaskError(code, message)` to describe an application failure.
+The optional `input`, `remediation` and `retryable` fields can help the caller
+recover. Keep sensitive data out of these fields. Prefect controls retries.
+
 ## Provision task dependencies
 
 Install each declared task dependency in the author environment before testing

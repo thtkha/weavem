@@ -11,9 +11,9 @@ or releasing the framework, open the [maintainer documentation](../maintainers/i
 
 The [published 0.1.0a2 alpha](https://pypi.org/project/weavem/0.1.0a2/) uses the
 original [GitHub wheel](https://github.com/thtkha/weavem/releases/tag/v0.1.0a2).
-[Weavem 0.1.0a3](../maintainers/releasing.md#010a3-compiler-dependency)
-corrects the compiler dependency to `ziglang==0.17.0.post0`. Both cover the
-headless framework and exclude the experimental editor and later core work.
+[Weavem 0.1.0a3](../maintainers/releasing.md#010a3-headless-core-and-compiler-update)
+adds the shared headless core and corrects the compiler dependency to
+`ziglang==0.17.0.post0`. The experimental editor remains separate.
 See the [package metadata](../../pyproject.toml) for the checkout's version and
 declared dependencies.
 
