@@ -119,6 +119,12 @@ class PackagingDistributionTests(unittest.TestCase):
             self._assert_header_bundles(archive)
 
         self.assertEqual(metadata["Version"], "0.1.0a3")
+        self.assertEqual(metadata["Description-Content-Type"], "text/markdown")
+        self.assertEqual(
+            metadata.get_payload(decode=True).decode("utf-8").rstrip("\n"),
+            (ROOT / "README.md").read_text(encoding="utf-8").rstrip("\n"),
+            "The wheel must embed the current README as its package description",
+        )
         requirements = metadata.get_all("Requires-Dist", [])
         self.assertEqual(set(metadata["Requires-Python"].split(",")), {">=3.12", "<3.16"})
         self.assertIn("Programming Language :: Python :: 3.15", metadata.get_all("Classifier", []))
