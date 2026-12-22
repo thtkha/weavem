@@ -131,9 +131,15 @@ test('a delayed manual save locks editing and does not permit a concurrent save'
 test('Save as updates the visible flow name only after the new flow is saved', async ({ page }) => {
   const session = await projectSession();
   await page.route('**/api/session', (route) => route.fulfill({ json: session }));
-  await page.route('**/api/flows/renamed_flow', (route) => route.fulfill({
-    json: route.request().postDataJSON().mode === 'review' ? unchangedSaveReview : { name: 'renamed_flow', revision: 'r2', editable: true },
-  }));
+  await page.route('**/api/flows/renamed_flow', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.mode === 'review') return route.fulfill({ json: {
+      allowed: true, reviewToken: 'create-copy', affectedFlows: ['renamed_flow'],
+      changes: [{ path: 'flows/renamed_flow.py', diff: '+def renamed_flow():' }],
+    } });
+    expect(body).toMatchObject({ reviewToken: 'create-copy', expectedRevision: null });
+    return route.fulfill({ json: { name: 'renamed_flow', revision: 'r2', editable: true } });
+  });
   await page.goto('/');
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
@@ -143,6 +149,10 @@ test('Save as updates the visible flow name only after the new flow is saved', a
   await expect(page.getByRole('dialog')).toContainText('first configured flow directory');
   await page.getByLabel('New flow name', { exact: true }).fill('renamed_flow');
   await page.getByRole('dialog').getByRole('button', { name: 'Save as', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Review project changes', exact: true });
+  await expect(review.getByText('flows/renamed_flow.py', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Flow name', { exact: true })).toHaveValue('new_flow');
+  await review.getByRole('button', { name: 'Confirm save', exact: true }).click();
   await expect(page.getByLabel('Flow name', { exact: true })).toHaveValue('renamed_flow');
   await expect(page.getByText('Saved flow renamed_flow', { exact: true })).toBeVisible();
 });
