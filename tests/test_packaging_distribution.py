@@ -6,6 +6,7 @@ from email.parser import BytesParser
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import shutil
@@ -71,7 +72,15 @@ class PackagingDistributionTests(unittest.TestCase):
                                 self._assert_header_bundles(archive)
 
     def test_wheel_exposes_native_authoring_dependencies_by_default(self) -> None:
-        with workspace("packaging-wheel-") as temporary:
+        supplied = os.environ.get("WEAVEM_TEST_WHEEL")
+        if supplied is not None:
+            wheel = Path(supplied)
+            self.assertTrue(
+                wheel.is_absolute() and wheel.suffix == ".whl" and wheel.is_file(),
+                f"WEAVEM_TEST_WHEEL must be an absolute path to a wheel file, got {supplied!r}",
+            )
+        else:
+            temporary = self.enterContext(workspace("packaging-wheel-"))
             wheel_dir = Path(temporary) / "wheelhouse"
             # Independent build roots permit parallel interpreter-matrix tests.
             project = Path(temporary) / "project"
@@ -100,13 +109,14 @@ class PackagingDistributionTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0)
             wheels = list(wheel_dir.glob("weavem-*.whl"))
             self.assertEqual(len(wheels), 1)
+            wheel = wheels[0]
 
-            with zipfile.ZipFile(wheels[0]) as archive:
-                metadata_name = next(
-                    name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
-                )
-                metadata = BytesParser(policy=policy.default).parsebytes(archive.read(metadata_name))
-                self._assert_header_bundles(archive)
+        with zipfile.ZipFile(wheel) as archive:
+            metadata_name = next(
+                name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
+            )
+            metadata = BytesParser(policy=policy.default).parsebytes(archive.read(metadata_name))
+            self._assert_header_bundles(archive)
 
         self.assertEqual(metadata["Version"], "0.1.0a3")
         requirements = metadata.get_all("Requires-Dist", [])
