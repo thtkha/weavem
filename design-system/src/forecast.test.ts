@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { connections, hasChanges, initialDraft, runForecast, validateDraft } from './forecast.ts';
 import type { Draft } from './forecast.ts';
+import { readSimulatedAmount } from './unknown-mapping.ts';
 
 test('remapping the saved online field changes the forecast without altering the reference snapshot', () => {
   const corrected: Draft = { ...initialDraft, samples: { ...initialDraft.samples, forecast_online: 'online' } };
@@ -39,4 +40,11 @@ test('a disconnected or invalid draft cannot produce a run result', () => {
   assert.equal(connections(draft).length, 3);
   assert.equal(runForecast(draft), null);
   assert.equal(runForecast(initialDraft)?.total, 21);
+});
+
+test('an unknown scalar can supply the whole result to the numeric input', () => {
+  assert.equal(readSimulatedAmount(12, 'whole'), 12);
+  assert.equal(readSimulatedAmount(12, 'units'), null);
+  assert.equal(readSimulatedAmount({ units: 12 }, 'units'), 12);
+  assert.equal(readSimulatedAmount({ units: 12 }, 'whole'), null);
 });

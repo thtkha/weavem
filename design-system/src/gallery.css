@@ -456,16 +456,56 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
 .pin-details code, .source-details code { color: var(--color-text); }
 .validation ul { padding-left: var(--space-4); margin: var(--space-1) 0; }
 .long-identifier { color: var(--color-text); overflow-wrap: anywhere; }
+.unknown-output .panel-heading { display: list-item; cursor: pointer; min-height: 0; padding-block: var(--space-3); font-weight: 650; }
+.unknown-output:not([open]) .panel-heading { border-bottom: 0; }
+.unknown-output .field { max-width: 360px; }
+
 
 
 @media (max-width: 890px) {
   .workbench-grid { grid-template-columns: minmax(152px, .75fr) minmax(0, 1.7fr); }
   .inspector-panel { grid-column: 1 / -1; }
 }
+@media (max-width: 760px) {
+  .density-grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 620px) {
   .reference-header, .workflow-bar { align-items: flex-start; }
-  .reference-columns, .workbench-grid, .execution-grid, .density-grid, .surface-samples { grid-template-columns: minmax(0, 1fr); }
+  .reference-columns, .workbench-grid, .execution-grid, .surface-samples { grid-template-columns: minmax(0, 1fr); }
   .sheet-intro h1 { font-size: var(--text-xl); }
   .run-progress { grid-template-columns: minmax(0, 1fr) auto; }
   .run-progress > span:first-child { grid-column: 1 / -1; }
+}
+
+@media (forced-colors: active) {
+  :root { color-scheme: light dark; }
+
+  .task-choice[aria-pressed="true"],
+  .forecast-node-select[aria-pressed="true"] {
+    border: 3px double CanvasText;
+  }
+
+  .reference-header nav a[aria-current="page"] {
+    color: LinkText;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .forecast-edges path { stroke: CanvasText; }
+
+  .graph-port {
+    background: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+
+  .graph-port[aria-pressed="true"] { border: 3px double CanvasText; }
+
+  .reference-header nav a:focus-visible,
+  .task-choice:focus-visible,
+  .forecast-node-select:focus-visible,
+  .graph-port:focus-visible {
+    outline-color: CanvasText;
+  }
 }

@@ -40,6 +40,8 @@ python3 -m http.server 6106 --bind 127.0.0.1 --directory storybook-static
 4. Remove a wire from the connection list, then reconnect it by dragging between ports or activating the output and input with clicks or the keyboard. Escape cancels a pending connection. An incomplete draft cannot replace the last valid saved revision. Change growth or either Combine totals input, save, and run again to see the result change.
 5. To try the conflict path, edit the draft and choose **Simulate external save**. **Save draft** stops at the conflict. **Compare changes** shows the draft alongside the newer saved revision. Cancel keeps the draft intact. **Keep draft and refresh** preserves the draft and the new source note. Save when ready. **Reopen saved** explicitly replaces local edits after confirmation.
 
+Open **Try mapping an unknown output** for a separate, no-code example. It starts with an existing field from a prior revision and lists no declared output fields. Choose **Whole result**, save, reopen and run the saved mapping to pass the synthetic numeric result of 12 to the amount input. The walkthrough above has its own draft and saved flow.
+
 ## Implementation and handoff
 
 The gallery starts from editor commit `68179af20c1ac901eea61b13b4f55c8411b58770`. This four-task successor builds on gallery commit `5a1c2d78f1c3b33d536c4a70ab25c85226847083`. [The runtime stylesheet](src/tokens.css) defines the palette, typography, spacing and motion values. [Shared primitives](src/primitives.tsx) provide the sheet shell, panels, controls, dialogs and feedback, while [the Workflow story](src/Workflow.tsx) owns the bounded authoring and execution simulation.

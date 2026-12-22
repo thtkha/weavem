@@ -4,6 +4,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ForecastGraph } from './ForecastGraph';
+import { UnknownOutputExample } from './UnknownOutputExample';
 import {
   fields, forecastTasks, hasChanges, initialDraft, isForecast, runForecast, sampleSales, siblingFlow,
   sourceFields, sourcePath, taskIdentifier, taskIds, taskPin, tasks, taskVersion, validateDraft,
@@ -302,5 +303,6 @@ export function Workflow() {
         {lastSuccess && <RunResult run={lastSuccess} />}
       </Panel>
     </div>
+    <UnknownOutputExample />
   </ReferenceSheet>;
 }
