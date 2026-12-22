@@ -104,6 +104,12 @@ components:
   selected-row:
     backgroundColor: "{colors.selected}"
     textColor: "{colors.text}"
+  task-button-pressed:
+    backgroundColor: "{colors.selected}"
+    textColor: "{colors.focus}"
+  graph-node-pressed:
+    backgroundColor: "{colors.selected}"
+    textColor: "{colors.focus}"
   status-success:
     backgroundColor: "{colors.success-bg}"
     textColor: "{colors.success}"
@@ -190,10 +196,22 @@ contrast for actions, focus and state transitions where users need to act.
 Use canvas for the work area, panel for adjacent tools, surface for contained
 records, and control for interactive fields. The quiet `border` divides
 regions. Use `control-border` where the boundary identifies an interactive
-control. Use `primary` for the strongest action in a group and as a selected
-outline or indicator. Pair `selected` fill with a visible indicator and
-programmatic state. Use `focus` as a distinct, unobscured keyboard ring that
-can coexist with selection. Pair filled primary controls with `on-primary`.
+control. Use `primary` for the strongest action in a group and as a selection
+indicator. Pair filled primary controls with `on-primary`.
+
+- **Selected table row.** Use `selected` for the row fill and keep
+  `colors.text` for its body cells. Interactive controls inside the row
+  retain their own button states. Keep an identifiable selection marker
+  when the palette changes.
+- **Pressed task button or graph node.** The label may use light sage
+  `colors.focus` (`--color-focus`) on the `selected` fill. Keep a
+  persistent selection cue such as a border or marker, plus the programmatic
+  selection state. In forced colors use a visible double border. Underline
+  the current sheet link.
+- **Keyboard focus.** Draw a separate, unobscured solid ring using
+  `colors.focus` or the appropriate system color. Keep the ring visible on
+  both selected and unselected controls, with a gap between the ring and
+  the control’s boundary. Selection remains visible after focus moves.
 
 Use semantic foreground/background pairs with text and a recognizable icon
 or shape. Success indicates a completed operation, info indicates progress or
@@ -301,7 +319,7 @@ readable and copyable.
 | --- | --- |
 | Task search and rows | Search by task name or ID. Show identity, local or released source, resolved version and a pin when fixed. Keep version changes explicit. Save and run examples retain the selected pin. |
 | Connections | Show which source and field supply each destination argument. Drag from a handle or invoke **Connect** and choose a source, target and argument from labelled controls. Both routes use the same rules, input choices and final mapping. Expose reconnect and remove on the same connection row. Reject duplicates, cycles and invalid targets without changing existing mappings. Keep focus and the previous connection on cancellation or rejection. |
-| Field picker and inputs | Offer **Whole result** and known nested keys or indexes. Mark fields **Recognized** when supported by a declaration or static metadata, **Observed** when seen in a specific run, and **Unknown** when evidence is unavailable. Observed fields can vary between runs. Keep a labelled optional raw path disclosure for exact or unavailable fields, with inline validation and independent Apply/Cancel. Preserve literal and unknown inputs without silently applying defaults or invalid edits. |
+| Field picker and inputs | Offer nested keys or indexes when known. Mark fields **Recognized** when supported by a declaration or static metadata, **Observed** when seen in a specific run, and **Unknown** when evidence is unavailable. Observed fields can vary between runs. When fields are unknown, keep the existing mapping visible and offer **Whole result** as an explicit choice wherever it can be attempted. It passes the complete output unchanged. The receiving input still validates the value it gets. A mapping change affects the draft until saved. Keep an optional labelled raw path disclosure for exact or unavailable fields, with inline validation and independent Apply/Cancel. Preserve literal and unknown inputs and apply defaults only when the author agrees. |
 | Save and source review | Keep **Draft** (including browser autosave), **Saved** (project source and revision) and **Last run** (executed saved revision and result) separately identifiable. Preserve handwritten code, comments, names, newline style and unchanged sidecar bytes. Prefer source-preserving patches. If a safe patch is unavailable, refuse or offer an explicit diff and confirmation for regeneration. Show every affected flow sharing the source before confirmation. Refuse ambiguous shared-source writes and keep the draft. |
 | Execution and results | Keep concise progress and failure next to the run action. Show the recorded revision, version and relevant result or error in read-only details. Older evidence stays labelled when the draft or saved revision changes. Offer retry with the intended saved revision visible. Cancelling an execution can leave side effects. |
 | Dialogs and disclosures | Use a named modal dialog for destructive replacement or a confirmed shared-source change. Start focus inside, keep the background inert, support Escape for safe cancellation and restore focus to the trigger. Keep field values and validation when a section is closed and reopened. |
@@ -358,7 +376,7 @@ evidence for future adoption. Orchestrator owns the integration.
 ### Gallery token map and signoff
 
 The mapping below was verified against `design-system/src/tokens.css` at
-gallery commit `02767f059a9bea52702f7563951fc33ba1c50471`. Check the stylesheet
+gallery commit `9e731af92133143e3fa911f4d30eaf434f7a4c48`. Check the stylesheet
 and rendered stories again on the integration revision. The older editor
 palette in the appendix remains historical evidence.
 
@@ -400,17 +418,29 @@ against its hovered fill. The five status badges have text and an icon, with
 text contrast between 7.00:1 and 7.90:1. Reduced motion stops the progress
 spinner and sets the primary button transition to 0 ms.
 
-In the sampled Chromium forced-colors palette, graph and search focus
-outlines remained visible. Selected library rows and graph nodes used the
-same visible fill, border and text as unselected items despite retaining
-`aria-pressed`. The current sheet link also lost its visible distinction.
-Graph wires retained their sage stroke and fell to 2.60:1 against the forced
-white canvas, below the 3:1 target. The build still needs visible selection
-and current-location cues and a forced-colors wire treatment.
+In standard colors the selected Density row’s body text measured 10.06:1
+against its fill. Pressed library task and graph node labels use light sage
+at 7.93:1. The solid 2 px keyboard ring with a 3 px offset coexists with
+the selected border and remains visible on graph ports.
 
-The Google Labs linter reported zero errors and three warnings for the
-structural border, control border and focus colors, whose use is specified in
-prose. Run it with
+The current build shows a double border on pressed library tasks and graph
+nodes, and an underline on the current sheet, in Chromium’s forced light
+and dark palettes. The separate focus ring remains visible. Graph wires
+and port indicators measure 21:1 in both forced palettes. The selected
+Density row and its embedded pressed button still need a visible selection
+cue in forced colors. Their fills blend into the panel and their text and
+borders match their peers.
+
+In Density the detail panel stacks below the table at 760 CSS px and
+below. At actual 200% Chromium page zoom, a 1280 px window yielded a
+640 CSS px viewport. The table and detail panel had no overlap, and the
+Value header remained reachable from its center and right edge. The local
+unknown-output story kept the `units` path at saved r1 until the author
+explicitly saved **Whole result**. Running r2 passed the synthetic scalar
+12 to the numeric input.
+
+The Google Labs linter reported zero errors and two warnings for the
+structural and control borders, whose use is specified in prose. Run it with
 `npx @google/design.md@0.5.0 lint DESIGN.md --format json` using an
 approved local tool or package cache. Its component color checks cover text
 and backgrounds. Structural borders, control boundaries, focus rings and
@@ -419,8 +449,8 @@ interaction need the rendered gallery review above.
 
 ## Open questions
 
-- [ ] Builder preserves visible selection and current navigation in forced
-  colors and verifies at least 3:1 for meaningful wires against the canvas.
+- [ ] Builder preserves a visible selected-row indicator in Density in
+  forced light and dark colors.
 - [ ] Reviewer and Operator attach independent interaction and sheet evidence
   to the integration build, including focus return, keyboard/pointer
   equivalence, zoom, long labels, and overflow across the desktop widths.
