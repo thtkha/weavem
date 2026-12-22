@@ -201,8 +201,9 @@ indicator. Pair filled primary controls with `on-primary`.
 
 - **Selected table row.** Use `selected` for the row fill and keep
   `colors.text` for its body cells. Interactive controls inside the row
-  retain their own button states. Keep an identifiable selection marker
-  when the palette changes.
+  retain their own button states. In forced colors, mark the selected row
+  with a system-colored leading bar. Underline the pressed row toggle and
+  active density mode so they remain identifiable after focus moves.
 - **Pressed task button or graph node.** The label may use light sage
   `colors.focus` (`--color-focus`) on the `selected` fill. Keep a
   persistent selection cue such as a border or marker, plus the programmatic
@@ -376,7 +377,7 @@ evidence for future adoption. Orchestrator owns the integration.
 ### Gallery token map and signoff
 
 The mapping below was verified against `design-system/src/tokens.css` at
-gallery commit `9e731af92133143e3fa911f4d30eaf434f7a4c48`. Check the stylesheet
+gallery commit `a4c09f87eddee34b14013da67728e2bb6b29327d`. Check the stylesheet
 and rendered stories again on the integration revision. The older editor
 palette in the appendix remains historical evidence.
 
@@ -426,10 +427,13 @@ the selected border and remains visible on graph ports.
 The current build shows a double border on pressed library tasks and graph
 nodes, and an underline on the current sheet, in Chromium’s forced light
 and dark palettes. The separate focus ring remains visible. Graph wires
-and port indicators measure 21:1 in both forced palettes. The selected
-Density row and its embedded pressed button still need a visible selection
-cue in forced colors. Their fills blend into the panel and their text and
-borders match their peers.
+and port indicators measure 21:1 in both forced palettes. In Density at
+640 and 1440 CSS px, switching rows and density modes with the keyboard
+keeps the selected row’s 3 px bar and the pressed row and mode’s 2 px
+underlines after focus moves to navigation. The bar measures 21:1 against
+the computed row fill in both tested forced palettes. The solid 2 px focus
+ring at a 3 px offset stays distinct while each control has focus.
+Standard-color selection measurements match the preceding build.
 
 In Density the detail panel stacks below the table at 760 CSS px and
 below. At actual 200% Chromium page zoom, a 1280 px window yielded a
@@ -449,8 +453,6 @@ interaction need the rendered gallery review above.
 
 ## Open questions
 
-- [ ] Builder preserves a visible selected-row indicator in Density in
-  forced light and dark colors.
 - [ ] Reviewer and Operator attach independent interaction and sheet evidence
   to the integration build, including focus return, keyboard/pointer
   equivalence, zoom, long labels, and overflow across the desktop widths.
