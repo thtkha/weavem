@@ -50,3 +50,4 @@ recommendation to current policy merely by moving its file.
 - [Impeccable comparison lab](impeccable-lab.md) — isolated editor experiments and verification.
 
 - [Installed project editor integration](editor-integration.md) — current source-branch work and acceptance evidence.
+- [Live editor save and run safety](editor-save-safety.md) records the local backend contract and integration evidence.

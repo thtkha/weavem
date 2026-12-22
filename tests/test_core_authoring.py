@@ -173,6 +173,75 @@ class AuthoringTests(unittest.TestCase):
             self.assertEqual(sorted(results), ['conflict', 'saved'])
             self.assertIn('# writer ', read_flow('example', root).source)
 
+    def _shared_source(self, root):
+        from weavem import Project
+
+        saved = write_flow('example', SOURCE, METADATA, None, self.project(root))
+        saved.metadata_path.with_name('other.toml').write_text(METADATA.replace('demo.example', 'demo.other'))
+        other = read_flow('other', root)
+        self.assertEqual(saved.source_path, other.source_path)
+        self.assertEqual(SOURCE, other.source)
+        self.assertEqual(2, len(Project.open(root).metadata()['flows']))
+        self.assertTrue(Project.open(root).inspect()['complete'])
+        return saved, other
+
+    def _interrupt_shared_edit(self, saved):
+        old = [saved.source.encode(), saved.metadata.encode()]
+        new = [saved.source.replace('42', '99').encode(), saved.metadata.replace('1.0.0', '2.0.0').encode()]
+        journal = saved.metadata_path.parent / f'.weavem-authoring-{saved.name}.journal'
+        journal.write_text(json.dumps({'schema': 1, 'names': [saved.source_path.name, saved.metadata_path.name],
+                                       'old': [base64.b64encode(value).decode() for value in old],
+                                       'new': [hashlib.sha256(value).hexdigest() for value in new]}))
+        saved.source_path.write_bytes(new[0])
+        return journal
+
+    def test_shared_source_reads_recover_before_returning_either_definition(self):
+        from weavem.flows import load_local_flow
+
+        for first in ('example', 'other'):
+            for operation in ('read', 'load'):
+                with self.subTest(first=first, operation=operation), workspace() as temporary:
+                    root = Path(temporary)
+                    saved, other = self._shared_source(root)
+                    journal = self._interrupt_shared_edit(saved)
+                    if operation == 'read':
+                        self.assertEqual(SOURCE, read_flow(first, root).source)
+                    else:
+                        self.assertEqual({'answer': 42}, load_local_flow(first, project=root).fn())
+                    self.assertFalse(journal.exists())
+                    self.assertEqual(saved, read_flow('example', root))
+                    self.assertEqual(other, read_flow('other', root))
+
+    def test_shared_source_write_recovers_first_and_is_never_rolled_back(self):
+        for interrupted in (False, True):
+            with self.subTest(interrupted=interrupted), workspace() as temporary:
+                root = Path(temporary)
+                saved, other = self._shared_source(root)
+                if interrupted:
+                    self._interrupt_shared_edit(saved)
+                changed = SOURCE.replace('42', '73')
+                updated = write_flow('other', changed, other.metadata, other.revision, root)
+                self.assertEqual(changed, read_flow('example', root).source)
+                self.assertEqual(updated, read_flow('other', root))
+                self.assertFalse(list(saved.metadata_path.parent.glob('*.journal')))
+                with self.assertRaises(FlowConflictError):
+                    write_flow('example', SOURCE, saved.metadata, saved.revision, root)
+                self.assertEqual(changed, saved.source_path.read_text())
+
+    def test_conflicting_shared_journals_fail_closed_without_recovering_unrelated_files(self):
+        with workspace() as temporary:
+            root = Path(temporary)
+            saved, other = self._shared_source(root)
+            separate = write_flow('separate', SOURCE, METADATA.replace('example.py', 'separate.py'), None, root)
+            self._interrupt_shared_edit(saved)
+            self._interrupt_shared_edit(other)
+            before = {path: path.read_bytes() for path in saved.metadata_path.parent.iterdir()}
+            self.assertEqual(separate, read_flow('separate', root))
+            for name in ('example', 'other'):
+                with self.assertRaises(FlowConflictError):
+                    read_flow(name, root)
+            self.assertEqual(before, {path: path.read_bytes() for path in saved.metadata_path.parent.iterdir()})
+
     def test_configured_creation_root_replaces_default(self):
         with workspace() as temporary:
             root = self.project(Path(temporary))
