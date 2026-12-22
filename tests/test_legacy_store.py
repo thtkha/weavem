@@ -1,7 +1,9 @@
 """A consumer with only a schema-1 store can still run its exact releases."""
 from __future__ import annotations
 
+from contextlib import chdir, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -79,3 +81,58 @@ class LegacyStoreTests(unittest.TestCase):
         self.pinned.unlink()
         with self.assertRaises(StoreError):
             report.fn(21)
+
+    def test_unrelated_flows_symlink_does_not_disable_store_consumers(self):
+        from weavem import task
+        from weavem.cli import main
+        from weavem.contracts import ContractError
+        from weavem.flows import load_local_flow
+
+        consumer = self.root / "consumer"
+        consumer.mkdir()
+        external = self.root / "external"
+        external.mkdir()
+        (consumer / "flows").symlink_to(external, target_is_directory=True)
+        (consumer / "weavem.toml").write_text(
+            '[tasks.scale]\nrelease="legacy.scale==1.0"\n'
+            f'source="{self.store.root}"\nmanifest_sha256="{manifest_digest(self.pinned)}"\n'
+        )
+        with chdir(consumer):
+            self.assertEqual(14, task("legacy.scale", "1.0", store=self.store.root).fn(7))
+            self.assertEqual(14, task("scale").fn(7))
+            self.assertEqual("report", load_flow("legacy.report", "1.0", store=self.store.root).name)
+            with redirect_stdout(StringIO()) as output:
+                status = main(["task", "info", "legacy.scale==1.0", "--store", str(self.store.root)])
+            self.assertEqual(0, status)
+            self.assertIn("legacy.scale==1.0", output.getvalue())
+            with self.assertRaises(ContractError):
+                load_local_flow("unsafe")
+            self.assertEqual([], list(external.iterdir()))
+
+    def test_legacy_prose_is_bounded_only_in_the_advisory_interface(self):
+        from weavem import Project
+        from weavem.contracts import Manifest
+
+        prose = "d" * 4097
+        updated = json.loads(self.original) | {"description": prose, "inputs": [prose], "output": prose}
+        original = Manifest.from_mapping(updated).to_json_bytes()
+        self.pinned.write_bytes(original)
+        digest = sha256(original).hexdigest()
+        (self.root / "weavem.toml").write_text(
+            '[tasks.scale]\nrelease="legacy.scale==1.0"\nsource="task-store"\n'
+            f'manifest_sha256="{digest}"\n'
+        )
+        project = Project.open(self.root)
+        report = project.inspect()
+        self.assertTrue(report["complete"])
+        release, = report["releases"]
+        self.assertEqual(updated, release["metadata"])
+        self.assertEqual(updated, project.metadata()["releases"][0]["metadata"])
+        self.assertEqual(digest, release["manifest_sha256"])
+        interface = release["interface"]
+        self.assertFalse(interface["complete"])
+        self.assertIn("legacy_text_truncated", interface["limitations"])
+        self.assertEqual(prose[:4096], interface["description"])
+        self.assertEqual([prose[:4096]], interface["legacy"]["inputs"])
+        self.assertEqual(prose[:4096], interface["legacy"]["output"])
+        self.assertEqual(original, self.pinned.read_bytes())

@@ -93,6 +93,43 @@ class ManifestV2Tests(unittest.TestCase):
                 candidate = build(author, work_dir=root / 'work')
             self.assertEqual(original, Manifest.from_json_bytes(candidate.manifest_path.read_bytes()).to_mapping()['interface'])
 
+    def test_advisory_limits_never_prevent_valid_python_from_running(self):
+        from weavem import Project, task
+
+        examples = {
+            "expression": ("run", "x=" + "+".join(["1"] * 550) + "\ndef run(value): return value + 1\n"),
+            "nested": ("run", "def run(value, x=" + "[" * 30 + "0" + "]" * 30 + "): return value + 1\n"),
+            "dynamic": ("class", 'globals()["class"] = lambda value: value + 1\n'),
+            "integer": ("run", "def run(value, x=0x" + "F" * 3700 + "): return value + 1\n"),
+        }
+        for name, (export, source) in examples.items():
+            with self.subTest(name=name), workspace("advisory-") as raw:
+                root = Path(raw)
+                author = root / "tasks" / name
+                (author / "tests").mkdir(parents=True)
+                (root / "weavem.toml").write_text(f'[tasks.example]\npath="tasks/{name}"\n')
+                (author / "task.toml").write_text(
+                    f'[task]\ntask_id="advisory.{name}"\nversion="1"\nexport="{export}"\n'
+                )
+                (author / "implementation.py").write_text(source)
+                (author / "tests/test_task.py").write_text(
+                    "import unittest, implementation\nclass T(unittest.TestCase):\n"
+                    f"    def test_export(self): self.assertEqual(8, getattr(implementation, {export!r})(7))\n"
+                )
+                self.assertEqual(8, task("example", project=root).fn(7))
+                report = Project.open(root).inspect()
+                self.assertTrue(report["complete"])
+                interface = report["tasks"][0]["interface"]
+                self.assertFalse(interface["complete"])
+                self.assertTrue(interface["limitations"])
+                candidate = build(author, project=root, work_dir=root / "work")
+                manifest = json.loads(candidate.manifest_path.read_bytes())
+                self.assertEqual(2, manifest["schema"])
+                self.assertEqual(interface, manifest["interface"])
+                self.assertEqual(8, load_export(candidate)(7))
+                with self.assertRaises(ManifestError):
+                    Manifest.from_mapping(manifest | {"interface": interface | {"extra": True}})
+
     def test_schema_one_flow_pins_mixed_task_schemas_and_interface_tampering_fails(self):
         from test_store_runtime import stage
         from weavem.bindings import manifest_digest

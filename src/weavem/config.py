@@ -79,12 +79,14 @@ def resolve_project(project: str | Path | None = None, *, cwd: str | Path | None
                     raise ContractError(f"{key} must be a string")
                 return _bound(root, value)
         return root / default
-    raw_paths = settings.get("flow_paths", ["flows"])
-    if (not isinstance(raw_paths, list) or not raw_paths
+    # Leave the implicit flows/ path lexical. Local flow discovery checks it
+    # before use, while store-only consumers need no access to this directory.
+    raw_paths = settings.get("flow_paths")
+    if raw_paths is not None and (not isinstance(raw_paths, list) or not raw_paths
             or any(not isinstance(path, str) or not path.strip() for path in raw_paths)):
         raise ContractError("flow_paths must be a non-empty array of directory strings")
     paths = []
-    for value in raw_paths:
+    for value in raw_paths or ():
         lexical = Path(value).expanduser()
         if not lexical.is_absolute():
             lexical = root / lexical
@@ -95,4 +97,5 @@ def resolve_project(project: str | Path | None = None, *, cwd: str | Path | None
         if normalized not in paths:
             paths.append(normalized)
     return ProjectConfig(root=root, store_path=choice(store, "WEAVEM_STORE", ("store", "store_path"), "task-store"),
-                         work_dir=choice(work_dir, "WEAVEM_ARTIFACTS_DIR", ("work_dir", "artifacts_dir"), ".artifacts"), config_path=config_path, flow_paths=tuple(paths))
+                         work_dir=choice(work_dir, "WEAVEM_ARTIFACTS_DIR", ("work_dir", "artifacts_dir"), ".artifacts"),
+                         config_path=config_path, flow_paths=tuple(paths) or (root / "flows",))
