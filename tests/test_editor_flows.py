@@ -84,6 +84,43 @@ class EditorFlowsTests(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 self.assertEqual(["conflict", "saved"], sorted(pool.map(attempt, [2, 3])))
 
+    def test_inserting_and_removing_a_task_preserves_authored_names_and_toml_comments(self):
+        with workspace() as raw:
+            root = self.project(Path(raw) / "project")
+            full = self.graph(root)
+            initial = full | {"nodes": full["nodes"][:1], "edges": []}
+            saved = save_flow("demo", initial, None, None, root)
+            source = root / "flows/demo.py"
+            source.write_text(saved["source"].replace("_weavem_step_1", "first").replace(
+                "_weavem_task_1", "authored_binding"))
+            metadata = root / "flows/demo.toml"
+            authored_metadata = metadata.read_bytes().replace(b'tasks = ["one"]', b'tasks = [ # keep label\n  "one", # keep alias\n]')
+            metadata.write_bytes(authored_metadata)
+            opened = open_flow("demo", root)
+            added = save_flow("demo", full, None, opened["revision"], root)
+            self.assertEqual(full, added["graph"])
+            self.assertIn("first = authored_binding(value=1)", added["source"])
+            self.assertIn("(input=first)", added["source"])
+            expected_metadata = authored_metadata.replace(b'  "one"', b'  "two",\n  "one"')
+            self.assertEqual(expected_metadata, metadata.read_bytes())
+            removed = save_flow("demo", initial, None, added["revision"], root)
+            self.assertEqual(initial, removed["graph"])
+            self.assertIn("first = authored_binding(value=1)", removed["source"])
+            self.assertEqual(expected_metadata, metadata.read_bytes())
+
+    def test_review_never_recovers_a_pending_transaction(self):
+        with workspace() as raw:
+            root = self.project(Path(raw) / "project")
+            saved = save_flow("demo", self.graph(root), {"old": True}, None, root)
+            old = [(root / "flows" / n).read_bytes() for n in ("demo.py", "demo.toml", "demo.layout.json")]
+            new = [old[0], old[1], b'{"new":true}']
+            paths, journal = self._journal(root, old, new)
+            before = journal.read_bytes()
+            with self.assertRaises(FlowConflictError):
+                save_flow("demo", self.graph(root), None, saved["revision"], root, review=True)
+            self.assertEqual(before, journal.read_bytes())
+            self.assertEqual(old, [path.read_bytes() for path in paths])
+
     def test_unsupported_import_decorator_and_early_return_are_not_editable(self):
         with workspace() as raw:
             root = self.project(Path(raw) / "project")

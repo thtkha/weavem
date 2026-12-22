@@ -236,8 +236,8 @@ def _metadata(name: str, task_aliases: list[str]) -> bytes:
     aliases = list(dict.fromkeys(task_aliases))
     text = "[flow]\nschema = 1\n"
     for key, value in (("flow_id", name), ("version", "0.1.0"), ("source", name + ".py"), ("export", name)):
-        text += f"{key} = {json.dumps(value)}\n"
-    text += f"tasks = {json.dumps(aliases)}\n"
+        text += f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
+    text += f"tasks = {json.dumps(aliases, ensure_ascii=False)}\n"
     return text.encode()
 
 

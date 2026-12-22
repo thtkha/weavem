@@ -190,6 +190,33 @@ class EditorServerTests(unittest.TestCase):
         self.assertEqual(original, source.read_bytes())
         self.assertFalse((source.parent / "demo.layout.json").exists())
 
+    def test_apply_rechecks_affected_flows_immediately_before_replacement(self):
+        from weavem import authoring
+        root = self.server.project.root / "flows"
+        source = root / "demo.py"
+        metadata = root / "demo.toml"
+        original = source.read_bytes(), metadata.read_bytes()
+        graph = deepcopy(self.flow["graph"])
+        graph["nodes"][0]["parameters"]["value"] = "changed"
+        candidate = {"graph": graph, "layout": {"zoom": 2}}
+        status, review = self.save_request(mode="review", **candidate)
+        self.assertEqual(200, status, review)
+        real_stage = authoring._stage
+
+        def append_sidecar(path, contents):
+            staged = real_stage(path, contents)
+            if path.name == ".weavem-authoring-demo.journal":
+                (root / "late.toml").write_bytes(original[1])
+            return staged
+
+        with patch.object(authoring, "_stage", side_effect=append_sidecar):
+            status, refused = self.save_request(reviewToken=review["reviewToken"], **candidate)
+        self.assertEqual((409, "shared_source"), (status, refused["code"]))
+        self.assertEqual(["demo", "late"], refused["affectedFlows"])
+        self.assertEqual(original, (source.read_bytes(), metadata.read_bytes()))
+        self.assertFalse((root / "demo.layout.json").exists())
+        self.assertFalse((root / ".weavem-authoring-demo.journal").exists())
+
     def test_default_assets_are_package_owned_not_checkout_dist(self):
         package = self.server.project.root / 'fake-package'
         (package / '_ui').mkdir(parents=True)

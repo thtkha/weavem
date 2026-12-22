@@ -95,7 +95,7 @@ def _affected(config, source_path, metadata_path):
     safe_roots = (config.root, *flow_directories(config))
     for name, candidates in flow_candidates(config).items():
         for sidecar in candidates:
-            if sidecar == metadata_path:
+            if sidecar in {metadata_path, config.config_path}:
                 continue
             try:
                 physical = sidecar.resolve()

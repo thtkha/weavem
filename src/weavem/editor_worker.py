@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import tokenize
 from typing import Any, Callable
 
+from .editor_source_edits import SourceEditError, statement_markers
 from .editor_values import safe_preview
 from .errors import serialize_error
 
@@ -46,9 +48,11 @@ class _GeneratedFlowTrace:
         self.flow_name = flow_name
         self.emit = emit
         self.lines: dict[int, tuple[str, str]] = {}
+        comments = {}
         try:
             import ast
-            tree = ast.parse(source.encode("utf-8"), filename=self.source_path)
+            raw = source.encode("utf-8")
+            tree = ast.parse(raw, filename=self.source_path)
             function = next((item for item in tree.body if isinstance(item, ast.FunctionDef)
                              and item.name == flow_name), None)
             assignments = [item for item in (function.body if function is not None else [])
@@ -56,13 +60,22 @@ class _GeneratedFlowTrace:
                            and isinstance(item.targets[0], ast.Name) and isinstance(item.value, ast.Call)]
         except (SyntaxError, ValueError, MemoryError):
             assignments = []
+        if assignments:
+            try:
+                comments, _ = statement_markers(raw, assignments)
+            except (SourceEditError, tokenize.TokenError, json.JSONDecodeError):
+                pass
         raw_nodes = graph.get("nodes", [])
         node_ids = [node.get("id") for node in raw_nodes if isinstance(node, dict)
                     and isinstance(node.get("id"), str)] if isinstance(raw_nodes, list) else []
-        # The validated graph already associates durable IDs with these
-        # assignments in source order. Do not parse marker comments again.
-        for assignment, node_id in zip(assignments, node_ids):
-            self.lines[assignment.lineno] = (node_id, assignment.targets[0].id)
+        # Use the same marker rules as the save parser. For authored calls
+        # without markers the reopened graph supplies source-ordered IDs.
+        for index, assignment in enumerate(assignments):
+            node_id = comments.get(assignment.lineno)
+            if node_id is None and index < len(node_ids):
+                node_id = node_ids[index]
+            if node_id is not None:
+                self.lines[assignment.lineno] = (node_id, assignment.targets[0].id)
         self.current: tuple[str, str] | None = None
         self.seen: set[str] = set()
         self.active_code: object | None = None
