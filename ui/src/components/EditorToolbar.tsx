@@ -1,6 +1,7 @@
-import type { ChangeEvent, ReactNode, Ref } from 'react';
+import { useId, type ChangeEvent, type ReactNode, type Ref } from 'react';
 import type { FlowSummary } from '../types';
 import { Button } from './Button';
+import { parseParameters } from '../model';
 
 export type EditorToolbarProps = {
   busy: boolean; isProjectFlow: boolean; canEdit: boolean; flowName: string;
@@ -23,6 +24,26 @@ function icon(icons: EditorToolbarProps['icons'], name: keyof NonNullable<Editor
     refresh: 'M20 8a8 8 0 1 0 0 8m0-13v6h-6',
   };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={paths[name] ?? paths.copy} /></svg>;
+}
+
+function RunParameters({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled: boolean }) {
+  const help = useId();
+  let count = 0;
+  let error: string | null = null;
+  try { count = Object.keys(parseParameters(value)).length; }
+  catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
+  return <details className="run-settings">
+    <summary>Run parameters{error ? <span className="run-settings-count invalid">Check JSON</span> : count > 0 && <span className="run-settings-count">{count} set</span>}</summary>
+    <div className="run-settings-content">
+      <label className="field"><span>Arguments for this run</span>
+        <textarea aria-label="Run parameters JSON" aria-describedby={help} aria-invalid={Boolean(error)}
+          disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} spellCheck={false} rows={5} />
+      </label>
+      <p id={help} className={error ? 'parameter-error' : 'field-help'} role={error ? 'alert' : undefined}>
+        {error ?? 'Enter a JSON object of keyword arguments. These values apply to execution only.'}
+      </p>
+    </div>
+  </details>;
 }
 
 /** Presentational toolbar; its host owns persistence, dialogs, shortcuts, and execution. */
@@ -48,6 +69,6 @@ export function EditorToolbar(props: EditorToolbarProps) {
       const menu = event.currentTarget.closest('details');
       if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
     }}><Button disabled={busy} onClick={onImportMetadata}>{icon(icons, 'file')} Import metadata</Button><Button disabled={busy} onClick={onOpenDraft}>{icon(icons, 'folder')} Open draft</Button><Button onClick={onExportDraft}>{icon(icons, 'download')} Export draft</Button><Button disabled={busy} onClick={onConnectProject}>{icon(icons, 'refresh')} {connected ? 'Refresh project' : 'Connect project'}</Button></div></details>
-    <section className="toolbar-group toolbar-group-run" aria-label="Flow execution"><label className="run-parameters"><span>Run parameters</span><input aria-label="Run parameters JSON" disabled={busy || !isProjectFlow} value={runParameters} onChange={(event) => onRunParametersChange(event.target.value)} placeholder="{}" /></label><div className="run-actions" aria-disabled={!canRun && !busy}>{runControl}</div></section>
+    <section className="toolbar-group toolbar-group-run" aria-label="Flow execution"><RunParameters value={runParameters} onChange={onRunParametersChange} disabled={busy || !isProjectFlow} /><div className="run-actions" aria-disabled={!canRun && !busy}>{runControl}</div></section>
   </div>;
 }

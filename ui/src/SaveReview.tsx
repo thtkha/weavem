@@ -45,7 +45,7 @@ export function SaveReview({ name, review, onDecision }: { name: string; review:
     onCancel={(event) => { event.preventDefault(); onDecision(false); }}>
     <h2 id="save-review-title">Review project changes</h2>
     <p>Save <code>{name}</code> to the project. Your browser draft stays available if you cancel.</p>
-    {review.currentRevision && <p>Project revision <code>{review.currentRevision}</code></p>}
+    {review.currentRevision && <details><summary>Project revision</summary><code>{review.currentRevision}</code></details>}
     {review.affectedFlows.length > 0 && <p>Affected flows <strong>{review.affectedFlows.join(', ')}</strong></p>}
     <div className="save-review-files">
       {review.changes.map(({ path, diff }, index) => <details key={path} open={index === 0}>

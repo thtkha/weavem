@@ -84,7 +84,7 @@ for (const schema of [2, 3]) test(`schema ${schema} legacy browser draft remains
   await showMore(page);
   await expect(page.getByRole('button', { name: 'Refresh project', exact: true })).toBeVisible();
   await expect(page.getByTestId('task-node')).toHaveCount(3);
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeDisabled();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await showMore(page);
   await page.getByRole('button', { name: 'Refresh project', exact: true }).click();
@@ -142,7 +142,7 @@ test('startup has a bounded timeout and keeps runtime unknowns explicitly unavai
   await expect(page.getByText('The project connection timed out. Check the local editor and retry.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry connection', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeDisabled();
   const environment = page.locator('.project-environment summary');
   await environment.focus();
   await page.keyboard.press('Enter');

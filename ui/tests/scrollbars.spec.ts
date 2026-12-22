@@ -65,9 +65,9 @@ test('run logs use the same scrollbar and forced colors restore system styling',
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await saveDraft(page);
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   const log = page.locator('#run-dock');
   await log.locator('summary', { hasText: 'Run log' }).click();
   await expect(log).toContainText('A line of output');

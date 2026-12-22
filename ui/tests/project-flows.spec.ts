@@ -35,9 +35,9 @@ test('requires explicit save review, then runs the saved revision without saving
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await page.getByLabel('Flow name', { exact: true }).fill('visual_flow');
-  const run = page.getByRole('button', { name: 'Run flow', exact: true });
+  const run = page.getByRole('button', { name: 'Run saved', exact: true });
   await expect(run).toBeDisabled();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -83,8 +83,21 @@ test('opens source-only flows as runnable but not visually rewritable', async ({
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
   await expect(page.locator('.source-only-notice')).toContainText('contains a Python conditional');
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-  await page.getByLabel('Run parameters JSON', { exact: true }).fill('{"value":"hello"}');
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  const disclosure = page.locator('.run-settings > summary');
+  const params = page.getByLabel('Run parameters JSON', { exact: true });
+  await expect(params).toBeHidden();
+  await disclosure.press('Enter');
+  await params.fill('[]');
+  await expect(page.locator('.run-settings').getByRole('alert')).toContainText('JSON object');
+  await expect(disclosure).toContainText('Check JSON');
+  await params.fill('{"value":"hello"}');
+  await disclosure.press('Enter');
+  await expect(params).toBeHidden();
+  await expect(disclosure).toContainText('1 set');
+  await disclosure.press('Enter');
+  await expect(params).toHaveValue('{"value":"hello"}');
+  await disclosure.press('Enter');
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect.poll(() => postedRun).toEqual({ flowName: 'handwritten', revision: 'r7', params: { value: 'hello' } });
 });
 
@@ -104,7 +117,7 @@ test('a delayed manual save locks editing and does not permit a concurrent save'
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByLabel('Flow name', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
@@ -125,7 +138,7 @@ test('Save as updates the visible flow name only after the new flow is saved', a
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save as', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('first configured flow directory');
   await page.getByLabel('New flow name', { exact: true }).fill('renamed_flow');
@@ -169,7 +182,7 @@ test('Save as traps focus, reports validation inside the dialog and restores foc
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   const trigger = page.getByRole('button', { name: 'Save as', exact: true });
   await trigger.click();
   const modal = page.getByRole('dialog');
@@ -226,7 +239,7 @@ test('Save as cannot be dismissed while its pending save can still fail', async 
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await page.getByRole('button', { name: 'Replace draft', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save as', exact: true }).click();
   const modal = page.getByRole('dialog');
   await modal.getByLabel('New flow name').fill('delayed_copy');

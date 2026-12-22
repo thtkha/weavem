@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LAYOUT_BOUNDS, constrainedLayout, loadEditorLayout, saveEditorLayout, type EditorLayout } from './layout';
 import {
   Background,
@@ -38,7 +39,7 @@ import {
   clearEdgeArgument,
   eligibleTargetArguments,
 } from './model';
-import type { CatalogTask, DraftNode, EditorDraft, ExecutionGraph, FlowLayout, FlowSummary, ProjectFlow, Point, RunNodeStatus, RunState, Viewport } from './types';
+import type { CatalogTask, DraftEdge, DraftNode, EditorDraft, ExecutionGraph, FlowLayout, FlowSummary, ProjectFlow, Point, RunNodeStatus, RunState, Viewport } from './types';
 import type { TaskParameterHints } from './types';
 import { ParameterEditor } from './ParameterEditor';
 import { Button } from './components/Button';
@@ -48,6 +49,8 @@ import { ResultViewer } from './ResultViewer';
 import { createDraftHistory, commitDraft, undoDraft, redoDraft, canUndo, canRedo, copySelection, pasteSelection, type DraftClipboard } from './editorHistory';
 import { RunInspection, type RunInspectionRecord } from './RunInspection';
 import { EditorToolbar } from './components/EditorToolbar';
+import { taskName } from './displayNames';
+import { CANVAS_MIN_ZOOM, viewportForCanvas } from './canvasView';
 import { bridgeError, BridgeError, SaveReview, type SaveReviewData } from './SaveReview';
 
 type NodeData = {
@@ -279,6 +282,8 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [logOpen, setLogOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [minimapOpen, setMinimapOpen] = useState(false);
+  const [minimapTarget, setMinimapTarget] = useState<HTMLElement | null>(null);
   const [layout, setLayout] = useState<EditorLayout>(initialLayout);
   const [canvasFullscreen, setCanvasFullscreen] = useState(false);
   const [inspectorSections, setInspectorSections] = useState<InspectorSections>({
@@ -290,8 +295,11 @@ export default function App() {
   const metadataInput = useRef<HTMLInputElement>(null);
   const draftInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLElement>(null);
+  const canvasViewport = useRef<HTMLDivElement>(null);
+  const manualViewport = useRef(false);
   const canvasStack = useRef<HTMLDivElement>(null);
   const inspectorToggle = useRef<HTMLButtonElement>(null);
+  const edgeArgumentInput = useRef<HTMLInputElement>(null);
   const workbench = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const flowPicker = useRef<HTMLSelectElement>(null);
@@ -336,9 +344,15 @@ export default function App() {
     setSelectedNodeIds((current) => current.size === next.size && [...current].every((id) => next.has(id)) ? current : next);
   }, []);
 
+  const taskNames = useMemo(() => new Map(draft.nodes.map((node) => {
+    const task = draft.catalog.tasks.find((candidate) => candidate.key === node.taskKey);
+    return [node.id, task && node.label === task.taskId ? taskName(task.taskId) : node.label];
+  })), [draft.catalog.tasks, draft.nodes]);
+
   const nodes = useMemo<Node<NodeData, 'task'>[]>(
     () => draft.nodes.flatMap((node) => {
       const task = draft.catalog.tasks.find((task) => task.key === node.taskKey);
+      const label = taskNames.get(node.id) ?? node.label;
       const selected = selectedNodeIds.has(node.id) || node.id === selectedId;
       return task
         ? [{
@@ -347,22 +361,21 @@ export default function App() {
             position: node.position,
             selected,
             ariaRole: 'button',
-            ariaLabel: `${node.label}, ${task.taskId} ${task.version}`,
+            ariaLabel: `${label}, ${task.taskId} ${task.version}`,
             domAttributes: { 'aria-pressed': selected },
             measured: measurements[node.id],
-            data: { nodeId: node.id, label: node.label, task, runStatus: canvasRun?.nodes[node.id]?.status },
+            data: { nodeId: node.id, label, task, runStatus: canvasRun?.nodes[node.id]?.status },
           }]
         : [];
     }),
     // Viewport-only updates must not replace nodes during initial port measurement.
-    [draft.nodes, draft.catalog.tasks, measurements, canvasRun, selectedId, selectedNodeIds],
+    [draft.nodes, draft.catalog.tasks, taskNames, measurements, canvasRun, selectedId, selectedNodeIds],
   );
   const edges = useMemo<Edge[]>(
     () => {
-      const labels = new Map(draft.nodes.map((node) => [node.id, node.label]));
       return draft.edges.map((edge) => {
         const selected = selectedEdgeIds.has(edge.id);
-        const route = `${labels.get(edge.source) ?? edge.source} to ${labels.get(edge.target) ?? edge.target}`;
+        const route = `${taskNames.get(edge.source) ?? edge.source} to ${taskNames.get(edge.target) ?? edge.target}`;
         return {
           ...edge,
           type: 'smoothstep',
@@ -374,20 +387,14 @@ export default function App() {
         };
       });
     },
-    [draft.edges, draft.nodes, selectedEdgeIds],
+    [draft.edges, taskNames, selectedEdgeIds],
   );
   const selectedNode = draft.nodes.find((node) => node.id === selectedId);
   const selectedTask = taskFor(draft, selectedNode);
   const selectedRunResult = selectedNode ? canvasRun?.nodes[selectedNode.id] : undefined;
   const selectedResultKey = selectedRunResult && selectedNode && run ? `${run.runId}:${selectedNode.id}` : null;
-  const wiredParameters = useMemo(() => {
-    if (!selectedNode) return {} as Record<string, string>;
-    return Object.fromEntries(draft.edges.filter((edge) => edge.target === selectedNode.id && edge.argument)
-      .map((edge) => [edge.argument!, draft.nodes.find((node) => node.id === edge.source)?.label ?? edge.source]));
-  }, [draft.edges, draft.nodes, selectedNode]);
+  const wiredParameters = draft.edges.filter((edge) => edge.target === selectedId && edge.argument);
   const selectedEdge = draft.edges.find((edge) => selectedEdgeIds.has(edge.id));
-  const selectedEdgeSource = selectedEdge ? draft.nodes.find((node) => node.id === selectedEdge.source) : undefined;
-  const selectedEdgeTarget = selectedEdge ? draft.nodes.find((node) => node.id === selectedEdge.target) : undefined;
   const connectionTargets = selectedNode ? draft.nodes.filter((node) => node.id !== selectedNode.id).map((node) => ({
     node,
     connected: draft.edges.some((edge) => edge.source === selectedNode.id && edge.target === node.id),
@@ -402,9 +409,45 @@ export default function App() {
   // Only a loaded Python flow explicitly marked source-only is read-only.
   const canvasEditingAllowed = !executionActive && loadedFlow?.editable !== false;
   const visibleTasks = useMemo(() => draft.catalog.tasks.filter((task) => {
-    const haystack = `${task.taskId} ${task.version} ${task.backend} ${task.provenance} ${task.description}`.toLowerCase();
+    const haystack = `${taskName(task.taskId)} ${task.taskId} ${task.version} ${task.backend} ${task.provenance} ${task.description}`.toLowerCase();
     return (provenance === 'all' || task.provenance === provenance) && haystack.includes(search.trim().toLowerCase());
   }), [draft.catalog.tasks, provenance, search]);
+
+  const openRevision = loadedFlow?.revision;
+  useEffect(() => {
+    const pane = canvasViewport.current;
+    if (!pane || !flow || !openRevision) return;
+    let frame = 0;
+    const fit = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (manualViewport.current) return;
+        const nodes = flow.getNodes();
+        if (!nodes.length || nodes.some((node) => !node.measured?.width || !node.measured.height)) return;
+        const size = { width: pane.clientWidth, height: pane.clientHeight };
+        if (!size.width || !size.height) return;
+        const current = flow.getViewport();
+        const proposed = viewportForCanvas(flow.getNodesBounds(nodes), size, draftRef.current.viewport, current);
+        if (Math.abs(current.x - proposed.x) < 0.5 && Math.abs(current.y - proposed.y) < 0.5 && Math.abs(current.zoom - proposed.zoom) < 0.001) return;
+        void flow.setViewport(proposed);
+      });
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(pane);
+    fit();
+    return () => { observer.disconnect(); window.cancelAnimationFrame(frame); };
+  }, [flow, measurements, openRevision]);
+
+  const rememberViewport = (viewport: Viewport) => {
+    manualViewport.current = true;
+    if (executionActive || !visualEditingAllowed) return;
+    untouchedStartup.current = false;
+    setDraft((current) => ({ ...current, viewport }));
+  };
+  const rememberControlViewport = () => {
+    manualViewport.current = true;
+    if (flow) window.requestAnimationFrame(() => rememberViewport(flow.getViewport()));
+  };
 
   useEffect(() => {
     setParameterText(selectedNode ? JSON.stringify(selectedNode.parameters, null, 2) : '{}');
@@ -487,7 +530,7 @@ export default function App() {
     running
       ? <Button variant="danger" title="Tasks may already have produced side effects." onClick={() => void cancelRun()}>{icon('stop')} Cancel run</Button>
       : <Button variant="primary" disabled={executionActive || !sessionMatchesDraft || !loadedFlow?.revision}
-          aria-describedby={canvasFullscreen ? undefined : 'saved-revision'} onClick={() => void startRun()}>{icon('play')} Run flow</Button>
+          aria-describedby={canvasFullscreen ? undefined : 'saved-revision'} onClick={() => void startRun()}>{icon('play')} Run saved</Button>
   );
 
   const requestApi = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -516,6 +559,7 @@ export default function App() {
   const applyOpenedFlow = useCallback((catalog: ReturnType<typeof importMetadata>, opened: ProjectFlow) => {
     if (!opened.graph) throw new Error(opened.reason ?? 'This flow cannot be displayed as a complete editable graph.');
     const next = projectFlowDraft(catalog, opened.graph, normalizedFlowLayout(opened.layout));
+    manualViewport.current = false;
     draftRef.current = next;
     setDraft(next);
     history.current = createDraftHistory(next); editGroup.current = null; setRun(null); setSampleRun(null);
@@ -838,7 +882,7 @@ export default function App() {
   );
 
   const centerPosition = useCallback((): Point | undefined => {
-    const bounds = canvas.current?.getBoundingClientRect();
+    const bounds = canvasViewport.current?.getBoundingClientRect();
     const instances = draft.nodes.length;
     const offset = { x: (instances % 4) * 250, y: Math.floor(instances / 4) * 170 };
     if (!bounds || !flow) return { x: 80 + offset.x, y: 80 + offset.y };
@@ -1098,6 +1142,7 @@ export default function App() {
         setLoadedFlow(null); setDirty(next.catalog.kind === 'project');
       }
       clearFlowFeedback();
+      manualViewport.current = false;
       setSelectedId(null);
       setSelectedNodeIds(new Set());
       setSelectedEdgeIds(new Set());
@@ -1146,12 +1191,28 @@ export default function App() {
   const recordedRun = inspection?.snapshot?.flowName === savedFlowName ? inspection : null;
   const lastRunRevision = lastRun?.revision ?? recordedRun?.snapshot.revision;
   const lastRunStatus = lastRun?.status ?? recordedRun?.state?.status;
+  const earlierRun = Boolean(savedRevision && lastRunRevision && lastRunRevision !== savedRevision);
+  const draftState = autosavePaused ? 'Browser autosave paused' : savedRevision ? dirty ? 'Unsaved changes' : 'In sync' : 'Browser only';
   const closeInspection = () => {
     setInspectRun(false);
     inspectionButton.current?.focus();
   };
   const runDockOpen = inspectRun || Boolean(run && logOpen);
   const recoveryFlow = saveIssue?.currentRevision ? saveIssueName : loadedFlow?.name;
+  const sourceName = (edge: DraftEdge) => taskNames.get(edge.source) ?? edge.source;
+  const targetName = (edge: DraftEdge) => taskNames.get(edge.target) ?? edge.target;
+  const mapping = (edge: DraftEdge, route?: string) => <FieldMapping path={edge.sourcePath}
+    route={route} selectId={`upstream-${edge.id}`} disabled={!canvasEditingAllowed}
+    fields={session?.parameterHints?.[draft.nodes.find((node) => node.id === edge.source)?.taskKey ?? '']?.output?.fields}
+    observed={sampleRun?.nodes[edge.source]?.value}
+    onApply={(path) => updateDraft(setEdgeSourcePath(draft, edge.id, path), 'Upstream field mapped')} />;
+  const showMappedParameter = (edge: DraftEdge) => {
+    setSelectedEdgeIds(new Set());
+    setSelectedNodeIds(new Set([edge.target]));
+    setSelectedId(edge.target);
+    toggleInspectorSection('parameters', true);
+    window.requestAnimationFrame(() => document.getElementById(`upstream-${edge.id}`)?.focus());
+  };
 
   return (
     <main className="app-shell" onKeyDown={onKeyDown}>
@@ -1172,7 +1233,7 @@ export default function App() {
               <span>weavem</span>
             </div>
             <details className="project-environment">
-              <summary title={projectPath}>{projectName ?? 'Project environment'}</summary>
+              <summary>{projectName ?? 'Project environment'}</summary>
               <div className="project-environment-content">
                 <p>{session?.project ?? 'No project connected'}</p>
                 <code>{session?.environment?.pythonExecutable ?? 'Interpreter unavailable'}</code>
@@ -1192,22 +1253,33 @@ export default function App() {
             runParameters={runParametersText} onRunParametersChange={setRunParametersText} canRun={sessionMatchesDraft} runControl={runControl()}
             icons={{ plus: icon('plus'), file: icon('file'), folder: icon('folder'), download: icon('download') }} />
           <div className="revision-bar">
-            <div className="revision-item"><strong>Draft</strong><span>{autosavePaused ? 'Browser autosave paused' : dirty ? 'Unsaved project changes' : 'Browser autosave'}</span></div>
-            <div className="revision-item" id="saved-revision"><strong>Saved</strong><span>{savedRevision ? <>{loadedFlow?.name} <code title={savedRevision}>{savedRevision.slice(0, 12)}</code></> : 'Save a project revision to run'}</span></div>
+            <div className="revision-item"><strong>Draft</strong><span className={`draft-state ${autosavePaused || (savedRevision && dirty) ? 'changed' : savedRevision ? 'synced' : 'browser-only'}`}>{draftState}</span></div>
+            <div className="revision-item" id="saved-revision">
+              {savedRevision ? <details className="revision-details">
+                <summary><strong>Saved</strong> {loadedFlow?.name}</summary>
+                <div className="revision-details-content"><span>Project revision</span><code>{savedRevision}</code></div>
+              </details> : <><strong>Saved</strong><span>Save a project revision to run</span></>}
+            </div>
             <Button ref={inspectionButton} className="last-run-button" aria-label="Last run" disabled={!sessionMatchesDraft || !loadedFlow} aria-expanded={inspectRun} aria-controls="run-dock" onClick={() => { setInspectRun(!inspectRun); setLogOpen(false); }}>
               Last run{lastRunStatus ? <span className={`run-label ${lastRunStatus}`}>{lastRunStatus}</span> : null}
-              {lastRunRevision && <code title={lastRunRevision}>{lastRunRevision.slice(0, 12)}</code>}
+              {earlierRun && <span className="earlier-run">Earlier revision</span>}
             </Button>
             <span className="revision-status" role="status">{status}</span>
           </div>
           {saveIssue && <section className="save-feedback" aria-label="Save recovery">
             <div role="alert">
               <strong>{saveIssue.code === 'shared_source' ? 'Shared source' : saveIssue.code === 'stale_revision' || saveIssue.code === 'stale_review' ? 'Project changed' : saveIssue.code === 'run_rejected' ? 'Run refused' : 'Save blocked'}</strong>
-              <span>{saveIssue.message} Your draft is kept.</span>
-              {saveIssue.currentRevision && <span>Current revision <code>{saveIssue.currentRevision}</code></span>}
+              <span>Your draft is kept.</span>
               {!!saveIssue.affectedFlows.length && <span>Affected flows <strong>{saveIssue.affectedFlows.join(', ')}</strong></span>}
             </div>
             <div className="feedback-actions">
+              <details className="revision-details conflict-details">
+                <summary>Conflict details</summary>
+                <div className="revision-details-content">
+                  <p>{saveIssue.message}</p>
+                  {saveIssue.currentRevision && <><span>Current revision</span><code>{saveIssue.currentRevision}</code></>}
+                </div>
+              </details>
               <Button onClick={exportDraft}>Export draft</Button>
               {recoveryFlow && <Button disabled={executionActive} onClick={() => requestAction({ kind: 'flow', name: recoveryFlow })}>Reopen saved flow</Button>}
               {loadedFlow?.revision && saveIssue.code !== 'stale_revision' && <Button disabled={executionActive} onClick={() => void startRun()}>Run saved revision</Button>}
@@ -1277,16 +1349,17 @@ export default function App() {
                 }}
               >
                 <div className="task-card-top">
-                  <code>{task.taskId}</code>
+                  <strong>{taskName(task.taskId)}</strong>
                   <span className={`provenance ${task.provenance}`}>{task.provenance}</span>
                 </div>
+                <code className="library-task-id">{task.taskId}</code>
                 {sessionMatchesDraft && !session?.bindings[task.key] && <p className="field-help" role="note">Unbound in this project: you can compose with it, but bind it before running.</p>}
                 <div className="task-tags">
                   <span>{task.version} · {task.backend}</span>
-                  {task.manifestSha256 && <code title={task.manifestSha256}>Pin {task.manifestSha256.slice(0, 10)}</code>}
+                  {task.manifestSha256 && <details className="task-pin"><summary>Pin</summary><code>{task.manifestSha256}</code></details>}
                 </div>
                 {task.description && <p>{task.description}</p>}
-                <button className="add-task" disabled={!canvasEditingAllowed} title={`Add task ${task.taskId}`} aria-label={`Add task ${task.taskId}`} onClick={() => addCatalogTask(task.key)}>
+                <button className="add-task" disabled={!canvasEditingAllowed} title={`Add task ${taskName(task.taskId)}`} aria-label={`Add task ${taskName(task.taskId)}`} onClick={() => addCatalogTask(task.key)}>
                   {icon('plus')}
                 </button>
               </article>
@@ -1322,6 +1395,7 @@ export default function App() {
               <span className="fullscreen-status" role="status">{error || runError || (run ? `Run ${run.status}` : sessionMessage)}</span>
             </div>}
             <div className="canvas-controls">
+            <Button aria-expanded={minimapOpen} aria-controls="canvas-minimap" onClick={() => setMinimapOpen(!minimapOpen)}>{minimapOpen ? 'Hide minimap' : 'Show minimap'}</Button>
             <Button ref={inspectorToggle} disabled={canvasFullscreen} aria-expanded={inspectorOpen} aria-controls="node-inspector" onClick={() => setInspectorOpen(!inspectorOpen)}>{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</Button>
             <button
               className="icon-button"
@@ -1333,6 +1407,8 @@ export default function App() {
             </button>
             </div>
           </div>
+          <div className="canvas-stage">
+          <div className="canvas-viewport" ref={canvasViewport}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -1365,27 +1441,27 @@ export default function App() {
               setSelectedId(null);
               setSelectedEdgeIds(new Set());
             }}
-            onMoveEnd={(event, viewport) => {
-              if (!executionActive && visualEditingAllowed) {
-                if (event) { untouchedStartup.current = false; setDirty(true); }
-                setDraft((current) => ({ ...current, viewport }));
-              }
-            }}
+            onMoveStart={(event) => { if (event) manualViewport.current = true; }}
+            onMoveEnd={(event, viewport) => { if (event) rememberViewport(viewport); }}
+            minZoom={CANVAS_MIN_ZOOM}
             defaultViewport={draft.viewport ?? defaultViewport}
             deleteKeyCode={null}
             multiSelectionKeyCode={['Meta', 'Control']}
             aria-label="Weavem draft graph"
           >
             <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--color-line)" />
-            <Controls showInteractive={false} />
-            <MiniMap
-              style={{ width: 124, height: 88 }}
+            <Controls showInteractive={false} onZoomIn={rememberControlViewport} onZoomOut={rememberControlViewport} onFitView={rememberControlViewport} />
+            {minimapOpen && minimapTarget && createPortal(<MiniMap
+              style={{ width: 110, height: 80 }}
               nodeColor={(node) => (node.data as NodeData).task?.provenance === 'released' ? 'var(--color-released)' : 'var(--color-accent)'}
               maskColor="var(--color-canvas-mask)"
-            />
+            />, minimapTarget)}
           </ReactFlow>
+          </div>
+          <aside id="canvas-minimap" className="canvas-map" aria-label="Canvas minimap" ref={setMinimapTarget} hidden={!minimapOpen} />
+          </div>
           {loadedFlow && !loadedFlow.editable && (
-            <div className="source-only-notice" role="note">Source flow: {loadedFlow.reason ?? 'The canvas cannot safely rewrite this Python source.'} You can still run it with JSON parameters.</div>
+            <div className="source-only-notice" role="note">Source flow: {loadedFlow.reason ?? 'The canvas cannot safely rewrite this Python source.'} Use Run parameters to pass arguments.</div>
           )}
           {draft.nodes.length === 0 && (!loadedFlow || loadedFlow.editable) && (
             <div className="canvas-empty">
@@ -1401,9 +1477,11 @@ export default function App() {
             : run && logOpen && <section className="run-log" aria-label="Run log">
               <header className="run-heading"><h2>{run.status === 'running' ? (run.message ?? 'Run in progress') : `Run ${run.status}`}</h2>
                 <Button aria-label="Hide run log" onClick={() => { setLogOpen(false); (canvasFullscreen ? inspectorToggle.current?.nextElementSibling as HTMLElement | null : inspectionButton.current)?.focus(); }}>{icon('x')}</Button></header>
-              <dl className="run-identifiers"><div><dt>Executed revision</dt><dd><code>{run.revision ?? 'Unavailable'}</code></dd></div><div><dt>Run ID</dt><dd><code>{run.runId}</code></dd></div></dl>
               {(dirty || run.revision !== savedRevision) && <p className="field-help">This run used its recorded project revision. Your current draft or saved revision has changed.</p>}
-              {(run.resultValue || run.result !== undefined) && <section aria-label="Flow result"><h3>Result</h3><ResultViewer value={run.resultValue} fallback={run.result} /></section>}
+              {(run.resultValue || run.result !== undefined) && <section aria-label="Flow result"><h3>Result</h3><ResultViewer value={run.resultValue} fallback={run.result} summary /></section>}
+              <details><summary>Run details</summary>
+                <dl className="run-identifiers"><div><dt>Executed revision</dt><dd><code>{run.revision ?? 'Unavailable'}</code></dd></div><div><dt>Run ID</dt><dd><code>{run.runId}</code></dd></div></dl>
+              </details>
               {run.error && <p role="alert">{run.error}</p>}
               {run.errorDetails && <pre aria-label="Failure details">{JSON.stringify(run.errorDetails, null, 2)}</pre>}
               <details><summary>Run log</summary><pre>{run.logs || (run.status === 'running' ? 'Waiting for task output…' : 'No task output was logged.')}</pre></details>
@@ -1416,7 +1494,7 @@ export default function App() {
           <div className="panel-heading inspector-panel-heading">
             <div>
               <span className="inspector-label">Inspector</span>
-              <h2>{selectedNode && selectedTask ? selectedNode.label : selectedEdge ? 'Connection' : 'Nothing selected'}</h2>
+              <h2>{selectedNode && selectedTask ? taskNames.get(selectedNode.id) : selectedEdge ? 'Connection' : 'Nothing selected'}</h2>
               {selectedNode && selectedTask && <div className="inspector-header-identity">
                 <code>{selectedTask.taskId}</code>
                 <div className="task-tags inspector-identity-tags">
@@ -1426,7 +1504,7 @@ export default function App() {
                   {selectedRunResult && <span className={`node-run-status ${selectedRunResult.status}`}>{selectedRunResult.status}</span>}
                 </div>
               </div>}
-              {selectedEdge && <p className="inspector-connection-route">{selectedEdgeSource?.label ?? selectedEdge.source} → {selectedEdgeTarget?.label ?? selectedEdge.target}</p>}
+              {selectedEdge && <p className="inspector-connection-route">{sourceName(selectedEdge)} → {targetName(selectedEdge)}</p>}
             </div>
           </div>
           {selectedNode && selectedTask ? <div className="inspector-content">
@@ -1438,7 +1516,16 @@ export default function App() {
                 onApply={applyParameters}
                 disabled={!canvasEditingAllowed}
                 hints={session?.parameterHints?.[selectedNode.taskKey]}
-                wired={wiredParameters}
+                connected={{
+                  arguments: new Set(wiredParameters.flatMap((edge) => edge.argument ? [edge.argument] : [])),
+                  controls: wiredParameters.map((edge) => <div className="connected-parameter" key={edge.id}>
+                    {mapping(edge, `${sourceName(edge)} → ${edge.argument}`)}
+                    <button className="connection-settings" type="button" onClick={() => {
+                      selectEdge(edge.id);
+                      window.requestAnimationFrame(() => edgeArgumentInput.current?.focus());
+                    }}>Connection settings</button>
+                  </div>),
+                }}
                 onPendingChange={setParameterPending}
               />
             </InspectorSection>
@@ -1453,7 +1540,7 @@ export default function App() {
                   </div>
                   {connected.length ? connected.map((edge) => {
                     const otherId = direction === 'incoming' ? edge.source : edge.target;
-                    const otherLabel = draft.nodes.find((node) => node.id === otherId)?.label ?? otherId;
+                    const otherLabel = taskNames.get(otherId) ?? otherId;
                     return <div className="connection-row" key={`${edge.id}:${edge.argument ?? ''}`}>
                       <button type="button" disabled={!canvasEditingAllowed} onClick={() => selectEdge(edge.id)} aria-label={`Select connection ${direction === 'incoming' ? 'from' : 'to'} ${otherLabel}`}><span>{direction === 'incoming' ? '←' : '→'} {otherLabel}</span></button>
                       <input aria-label={`Connection target argument to ${otherLabel}`} list={`connection-arguments-${edge.id}`} disabled={!canvasEditingAllowed} defaultValue={edge.argument ?? ''} placeholder="Mapping required" onBlur={(event) => {
@@ -1463,21 +1550,17 @@ export default function App() {
                           updateDraft(value ? setEdgeArgument(draft, edge.id, value) : clearEdgeArgument(draft, edge.id), value ? 'Connection argument mapped' : 'Connection mapping cleared');
                         } catch (cause) { event.currentTarget.value = edge.argument ?? ''; setError(String(cause)); }
                       }} />
-                      <FieldMapping key={edge.id} path={edge.sourcePath} disabled={!canvasEditingAllowed}
-                        fields={session?.parameterHints?.[draft.nodes.find((node) => node.id === edge.source)?.taskKey ?? '']?.output?.fields}
-                        observed={sampleRun?.nodes[edge.source]?.value} runId={sampleRun?.runId}
-                        onApply={(path) => updateDraft(setEdgeSourcePath(draft, edge.id, path), 'Upstream field mapped')} />
                       <datalist id={`connection-arguments-${edge.id}`}>
                         {eligibleTargetArguments(draft, edge.target, edge.id).map((argument) => <option key={argument} value={argument} />)}
                       </datalist>
-                      <button type="button" disabled={!canvasEditingAllowed} className="connection-delete" aria-label={`Delete connection to ${otherLabel}`} onClick={() => deleteEdge(edge.id)}>Delete</button>
+                      <button type="button" disabled={!canvasEditingAllowed} className="connection-delete" aria-label={`Delete connection ${direction === 'incoming' ? 'from' : 'to'} ${otherLabel}`} onClick={() => deleteEdge(edge.id)}>Delete</button>
                     </div>;
                   }) : <p className="connection-empty">No {direction} draft connections.</p>}
                   {direction === 'outgoing' && <div id="add-outgoing-connection" className="connection-add-form" hidden={!connectionAdderOpen}>
                     <Field label="Connect to">
                       <select aria-label="Add connection target" disabled={!canvasEditingAllowed} value={targetAvailable ? connectTarget : ''} onChange={(event) => setConnectTarget(event.target.value)}>
                         <option value="" disabled>Select a draft node</option>
-                        {connectionTargets.map(({ node, connected, available }) => <option key={node.id} value={node.id} disabled={!available}>{node.label}{connected ? available ? ' (connected · another input available)' : ' (connected)' : ''}</option>)}
+                        {connectionTargets.map(({ node, connected, available }) => <option key={node.id} value={node.id} disabled={!available}>{taskNames.get(node.id)}{connected ? available ? ' (connected · another input available)' : ' (connected)' : ''}</option>)}
                       </select>
                     </Field>
                     <Button variant="secondary" className="wide" onClick={() => { if (targetAvailable) { addConnection({ source: selectedNode.id, target: connectTarget }); setConnectTarget(''); setConnectionAdderOpen(false); } }} disabled={!targetAvailable || !canvasEditingAllowed}>Connect</Button>
@@ -1505,12 +1588,10 @@ export default function App() {
             <button className="delete-button" disabled={!canvasEditingAllowed} onClick={deleteSelected}>Delete node</button>
           </div> : selectedEdge ? <div className="inspector-content connection-inspector-content">
             <section className="connection-editor" aria-label="Connection mapping">
-              <p className="field-help">Pass the whole upstream result or select a nested field for a target argument.</p>
-              <FieldMapping key={selectedEdge.id} path={selectedEdge.sourcePath} disabled={!canvasEditingAllowed}
-                fields={session?.parameterHints?.[selectedEdgeSource?.taskKey ?? '']?.output?.fields}
-                observed={sampleRun?.nodes[selectedEdge.source]?.value} runId={sampleRun?.runId}
-                onApply={(path) => updateDraft(setEdgeSourcePath(draft, selectedEdge.id, path), 'Upstream field mapped')} />
-              <Field label="Target argument"><input aria-label="Connection target argument" list="selected-edge-arguments" disabled={!canvasEditingAllowed} value={edgeArgument} placeholder="Choose or enter an argument" onChange={(event) => setEdgeArgumentText(event.target.value)} /></Field>
+              {selectedEdge.argument
+                ? <Button onClick={() => showMappedParameter(selectedEdge)}>Edit upstream field</Button>
+                : <p className="field-help">Choose a target argument to map its upstream field.</p>}
+              <Field label="Target argument"><input ref={edgeArgumentInput} aria-label="Connection target argument" list="selected-edge-arguments" disabled={!canvasEditingAllowed} value={edgeArgument} placeholder="Choose or enter an argument" onChange={(event) => setEdgeArgumentText(event.target.value)} /></Field>
               <datalist id="selected-edge-arguments">{eligibleTargetArguments(draft, selectedEdge.target, selectedEdge.id).map((argument) => <option key={argument} value={argument} />)}</datalist>
               <Button variant="secondary" className="wide" disabled={!canvasEditingAllowed || !edgeArgument.trim()} onClick={() => { try { updateDraft(setEdgeArgument(draft, selectedEdge.id, edgeArgument), 'Connection argument mapped'); } catch (cause) { setError(String(cause)); } }}>Apply mapping</Button>
               <details key={selectedEdge.id} className="reconnect-fields">
@@ -1526,7 +1607,7 @@ export default function App() {
                 }}>
                   {(['source', 'target'] as const).map((side) => <Field key={side} label={side === 'source' ? 'Source task' : 'Target task'}>
                     <select name={side} defaultValue={selectedEdge[side]} disabled={!canvasEditingAllowed}>
-                      {draft.nodes.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
+                      {draft.nodes.map((node) => <option key={node.id} value={node.id}>{taskNames.get(node.id)}</option>)}
                     </select>
                   </Field>)}
                   <Button type="submit" disabled={!canvasEditingAllowed}>Reconnect tasks</Button>
@@ -1537,14 +1618,14 @@ export default function App() {
           </div> : <div className="inspector-empty"><span className="empty-mark">↖</span><p>Select a task node to view descriptive metadata and edit this draft instance.</p><small>Connections need explicit argument mappings before a run.</small></div>}
         </aside>
         <footer className="bottom-status">
-          <span>{error || runError ? 'Attention needed' : sessionMessage}</span>
+          <span>{error || runError ? 'Attention needed' : projectName ? `Connected to ${projectName}` : sessionMessage}</span>
           {error || runError ? <span role="alert">{error ?? runError}</span> : <span>{run ? `Run ${run.status}` : 'Drafts are kept in this browser.'}</span>}
           {run && !canvasFullscreen && <Button onClick={() => { setInspectRun(false); setLogOpen(!logOpen || inspectRun); }}>{logOpen && !inspectRun ? 'Hide run log' : 'Show run log'}</Button>}
         </footer>
       </div>
 
       {saveAsOpen && <div className="modal-backdrop" role="presentation"><section ref={dialog} className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="save-as-title"><h2 id="save-as-title">Create an ordinary project flow</h2><Field label="New flow name"><input aria-label="New flow name" disabled={submitting} value={saveAsName} onChange={(event) => setSaveAsName(event.target.value)} /></Field><p>Use a Python identifier. This writes standard flow files into the first configured flow directory.</p>{(saveAsError || saveIssue) && <p role="alert">{saveAsError ?? saveIssue?.message}</p>}<div className="dialog-actions"><Button disabled={submitting} onClick={() => setSaveAsOpen(false)}>Cancel</Button><Button variant="primary" disabled={submitting} onClick={() => void saveFlow(true, saveAsName).then((saved) => { if (saved) setSaveAsOpen(false); }).catch((cause: unknown) => setSaveAsError(cause instanceof Error ? cause.message : String(cause)))}>Save as</Button></div></section></div>}
-      {pending && <div className="modal-backdrop" role="presentation"><section ref={dialog} className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="replace-title"><h2 id="replace-title">{pending.kind === 'flow' ? `Open ${pending.name} from the project?` : 'Your current graph will be replaced.'}</h2><p>The current browser draft will be replaced. Export a copy to keep your edits.</p><div className="dialog-actions"><Button disabled={openingFlow} onClick={() => setPending(null)}>Cancel</Button><Button onClick={exportDraft}>Export draft</Button><Button variant="primary" disabled={openingFlow} onClick={() => void executePending(pending)}>{openingFlow ? 'Opening flow…' : 'Replace draft'}</Button></div></section></div>}
+      {pending && <div className="modal-backdrop" role="presentation"><section ref={dialog} className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="replace-title"><h2 id="replace-title">{pending.kind === 'flow' ? `Open ${pending.name} from the project?` : 'Replace the browser draft?'}</h2><p>{pending.kind === 'flow' ? 'Opening the saved flow replaces your browser draft.' : 'This replaces your current browser draft.'} Export it first to keep your edits.</p><div className="dialog-actions"><Button disabled={openingFlow} onClick={() => setPending(null)}>Cancel</Button><Button onClick={exportDraft}>Export draft</Button><Button variant="primary" disabled={openingFlow} onClick={() => void executePending(pending)}>{openingFlow ? 'Opening flow…' : 'Replace draft'}</Button></div></section></div>}
       {saveReview && <SaveReview name={saveReview.name} review={saveReview.review} onDecision={(accepted) => { setSaveReview(null); saveReview.decide(accepted); }} />}
     </main>
   );

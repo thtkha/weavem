@@ -35,7 +35,7 @@ test('guided number fields preserve zero and expose default and required context
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).last().click();
   await page.getByTestId('task-node').click();
 
   const parameters = page.getByRole('region', { name: 'Draft parameters', exact: true });

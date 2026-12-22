@@ -21,8 +21,9 @@ function fieldLabel(path: Path): string {
   }).join('');
 }
 
-export function FieldMapping({ path, fields = [], observed, runId, disabled, onApply }: {
-  path?: Path; fields?: ParameterHint[]; observed?: ValuePreview; runId?: string; disabled: boolean; onApply: (path: Path) => void;
+export function FieldMapping({ path, fields = [], observed, route, selectId, disabled, onApply }: {
+  path?: Path; fields?: ParameterHint[]; observed?: ValuePreview; route?: string; selectId?: string;
+  disabled: boolean; onApply: (path: Path) => void;
 }) {
   const [text, setText] = useState(JSON.stringify(path ?? []));
   const [error, setError] = useState('');
@@ -46,7 +47,7 @@ export function FieldMapping({ path, fields = [], observed, runId, disabled, onA
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
   return <section aria-label="Upstream field mapping">
-    <label>Upstream field<select aria-label="Upstream field" disabled={disabled} value={current} onChange={(event) => {
+    <label>{route ? <strong>{route}</strong> : 'Upstream field'}<select id={selectId} aria-label={route ? `Upstream field · ${route}` : 'Upstream field'} disabled={disabled} value={current} onChange={(event) => {
       const next = JSON.parse(event.target.value) as Path;
       onApply(next);
       setText(JSON.stringify(next));
@@ -57,7 +58,7 @@ export function FieldMapping({ path, fields = [], observed, runId, disabled, onA
       {!!declared.length && <optgroup label="Recognized">{declared.map((item) => <option key={JSON.stringify(item)} value={JSON.stringify(item)}>{fieldLabel(item)}</option>)}</optgroup>}
       {!!observedFields.length && <optgroup label="Observed">{observedFields.map((item) => <option key={JSON.stringify(item)} value={JSON.stringify(item)}>{fieldLabel(item)}</option>)}</optgroup>}
     </select></label>
-    {!!observedFields.length && <p className="field-help" title={runId}>Observed in run <code>{runId?.slice(0, 12)}</code>. Fields can vary between runs.</p>}
+    {!!observedFields.length && <p className="field-help">Observed in the last run. Fields can vary between runs.</p>}
     {!declared.length && !observedFields.length && <p className="field-help">Output fields unknown.{observed?.truncated ? ' The recorded result was truncated.' : ''}</p>}
     <details open={advanced} onToggle={(event) => {
       if (event.currentTarget.open && !advanced) { setText(current); setAdvanced(true); }

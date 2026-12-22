@@ -9,7 +9,7 @@ type Props = {
   onApply: () => void;
   disabled: boolean;
   hints?: TaskParameterHints;
-  wired: Record<string, string>;
+  connected: { arguments: ReadonlySet<string>; controls: ReactNode };
   onPendingChange: (pending: boolean) => void;
 };
 
@@ -17,7 +17,6 @@ type ParameterFieldProps = {
   field: ParameterHint;
   current: JsonValue | undefined;
   hasValue: boolean;
-  wiredFrom?: string;
   disabled: boolean;
   defaultText?: string;
   jsonDraft?: string;
@@ -41,7 +40,6 @@ function ParameterField({
   field,
   current,
   hasValue,
-  wiredFrom,
   disabled,
   defaultText,
   jsonDraft,
@@ -55,9 +53,7 @@ function ParameterField({
   let control: ReactNode;
   const choices = field.choices;
 
-  if (wiredFrom) {
-    control = <p className="parameter-wired">Connected from <strong>{wiredFrom}</strong></p>;
-  } else if (choices?.length) {
+  if (choices?.length) {
     control = <><select id={`parameter-${field.name}`} disabled={disabled}
       value={!hasValue ? '__unset__' : choices.some((choice) => JSON.stringify(choice) === JSON.stringify(current)) ? `choice:${JSON.stringify(current)}` : '__custom__'}
       onChange={(event) => { if (event.target.value === '__unset__') onRemove(field.name); else if (event.target.value.startsWith('choice:')) onUpdate(field.name, JSON.parse(event.target.value.slice(7)) as JsonValue); }}>
@@ -139,12 +135,12 @@ function ParameterField({
       {field.required && <em>required</em>}
     </div>
     {control}
-    {field.nullable && !wiredFrom && <button type="button" disabled={disabled} onClick={() => onUpdate(field.name, null)}>Set null</button>}
-    {!wiredFrom && !hasValue && defaultText && <small className="parameter-default">Default: {defaultText}</small>}
+    {field.nullable && <button type="button" disabled={disabled} onClick={() => onUpdate(field.name, null)}>Set null</button>}
+    {!hasValue && defaultText && <small className="parameter-default">Default: {defaultText}</small>}
   </div>;
 }
 
-export function ParameterEditor({ value, onChange, onApply, disabled, hints, wired, onPendingChange }: Props) {
+export function ParameterEditor({ value, onChange, onApply, disabled, hints, connected, onPendingChange }: Props) {
   const [guided, setGuided] = useState(true);
   const [jsonDrafts, setJsonDrafts] = useState<Record<string, string>>({});
   const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
@@ -184,18 +180,20 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
     }
   };
   const canGuide = fields.length > 0;
+  const literalFields = fields.filter((field) => !connected.arguments.has(field.name));
   const unknownNames = Object.keys(parsed.value ?? {}).filter((name) => !fields.some((field) => field.name === name));
   const unresolvedJson = Object.keys(jsonDrafts).length > 0 || Object.keys(jsonErrors).length > 0;
 
   useEffect(() => { onPendingChange(unresolvedJson); }, [onPendingChange, unresolvedJson]);
 
   return <section className="parameter-editor" aria-label="Draft parameters">
+    {connected.controls}
     {canGuide && <div className="parameter-heading"><button type="button" className="parameter-mode" disabled={disabled || unresolvedJson} onClick={() => setGuided((current) => !current)}>{guided ? 'Edit JSON' : 'Guided fields'}</button></div>}
     {guided && unresolvedJson && <p className="parameter-error" role="alert">Finish or clear the JSON field before switching views or running.</p>}
     {guided && canGuide && parsed.value ? <div className="parameter-fields">
       <p className="field-help">{hints?.origin === 'source' ? 'From the callable signature' : 'Suggested by task metadata'}</p>
       {hints?.description && <p className="field-help">{hints.description}</p>}
-      {fields.map((field) => {
+      {literalFields.map((field) => {
         const current = parsed.value[field.name];
         const hasValue = Object.prototype.hasOwnProperty.call(parsed.value, field.name);
         const defaultText = field.defaultDisplay ?? (Object.prototype.hasOwnProperty.call(field, 'defaultValue') ? JSON.stringify(field.defaultValue) : undefined);
@@ -204,7 +202,6 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
           field={field}
           current={current}
           hasValue={hasValue}
-          wiredFrom={wired[field.name]}
           disabled={disabled}
           defaultText={defaultText}
           jsonDraft={jsonDrafts[field.name]}
@@ -216,7 +213,7 @@ export function ParameterEditor({ value, onChange, onApply, disabled, hints, wir
           onJsonUnset={(name) => { remove(name); clearJsonState(name); }}
         />;
       })}
-      {!!unknownNames.length && <p className="field-help">Additional saved arguments in JSON <code>{unknownNames.join(', ')}</code></p>}
+      {!!unknownNames.length && <p className="field-help">Other arguments in JSON <code>{unknownNames.join(', ')}</code></p>}
     </div> : <>
       <textarea className="code-area" aria-label="Draft parameters" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} spellCheck={false} aria-describedby="parameter-help" />
       {parsed.error && <p className="parameter-error" role="alert">{parsed.error}</p>}

@@ -54,7 +54,7 @@ test('a restored legacy draft renders a real canvas with execution safely unavai
   await expect(page.getByTestId('task-node')).toHaveCount(3);
   await expect(page.getByText('Browser draft', { exact: true })).toBeVisible();
   await expect(page.getByText('Draft wiring · connect a local project to run')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeDisabled();
   expect((await page.getByRole('region', { name: 'Draft canvas' }).boundingBox())?.height).toBeGreaterThan(400);
   await node(page, 'demo-normalize').click();
   await expect(page.getByLabel('Node label', { exact: true })).toHaveValue('Normalize text');
@@ -80,12 +80,12 @@ test('connects an explicit project and displays completed run results', async ({
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
   await expect(page.getByText('Project metadata', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   nodeId = (await page.getByTestId('task-node').first().getAttribute('data-node-id'))!;
   await saveDraft(page);
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeEnabled();
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Run log' })).toContainText('completed');
   await expect(node(page, nodeId)).toContainText('completed');
   await expect(page.getByText('done', { exact: true })).toBeVisible();
@@ -106,7 +106,7 @@ test('reconnecting to the same project renews session without replacing the draf
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   await expect(page.getByTestId('task-node')).toHaveCount(1);
   await showMore(page);
   await page.getByRole('button', { name: 'Refresh project', exact: true }).click();
@@ -131,7 +131,7 @@ test('guided parameters preserve empty strings, false, defaults, and JSON drafts
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).last().click();
   const id = (await page.getByTestId('task-node').getAttribute('data-node-id'))!;
   await node(page, id).click();
   await page.getByLabel('text', { exact: true }).fill('temporary');
@@ -181,10 +181,10 @@ test('guided fields track canvas wiring and become editable after disconnection'
   await replace(page);
   await node(page, 'target').click();
   const parameters = page.getByRole('region', { name: 'Draft parameters', exact: true });
-  await expect(parameters).toContainText('Connected from text.normalize');
+  await expect(parameters).toContainText('Normalize → text');
   await expect(parameters.getByLabel('text', { exact: true })).toHaveCount(0);
   await page.getByRole('region', { name: 'Incoming connections', exact: true })
-    .getByRole('button', { name: 'Delete connection to text.normalize', exact: true }).click();
+    .getByRole('button', { name: 'Delete connection from Normalize', exact: true }).click();
   await expect(parameters.getByLabel('text', { exact: true })).toBeEditable();
   await expect(page.locator('.react-flow__edge')).toHaveCount(0);
   const from = (await node(page, 'source').getByLabel('Draft output', { exact: true }).boundingBox())!;
@@ -193,7 +193,7 @@ test('guided fields track canvas wiring and become editable after disconnection'
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
   await page.mouse.up();
-  await expect(parameters).toContainText('Connected from text.normalize');
+  await expect(parameters).toContainText('Normalize → text');
   await expect(parameters.getByLabel('text', { exact: true })).toHaveCount(0);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
 });
@@ -209,7 +209,7 @@ async function connectRunnableProject(page: Page) {
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
 }
 
 test('a failed run reports backend error and skipped work without executing stale parameters', async ({ page }) => {
@@ -225,7 +225,7 @@ test('a failed run reports backend error and skipped work without executing stal
     await route.fallback();
   });
   await connectRunnableProject(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   nodeIds = await page.getByTestId('task-node').evaluateAll((items) => items.map((item) => item.getAttribute('data-node-id')!));
   await page.getByRole('textbox', { name: 'Draft parameters', exact: true }).fill('{"text":"changed but not applied"}');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -233,7 +233,7 @@ test('a failed run reports backend error and skipped work without executing stal
   expect(starts).toBe(0);
   await page.getByRole('button', { name: 'Apply parameters', exact: true }).click();
   await saveDraft(page);
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect.poll(() => polls).toBeGreaterThan(0);
   await expect(page.getByRole('region', { name: 'Run log' })).toContainText('summarize skipped');
   await expect(page.getByRole('region', { name: 'Run log' })).toContainText('bad input');
@@ -246,7 +246,7 @@ test('an unmapped wire blocks the first save and leaves Run unavailable', async 
   let starts = 0;
   await page.route('**/api/runs', async (route) => { if (route.request().method() !== 'POST') return route.fallback(); starts += 1; await route.fulfill({ json: { runId: 'unexpected', status: 'running' } }); });
   await connectRunnableProject(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).first().click();
   const source = page.locator('.react-flow__node').nth(0).locator('.source');
   const target = page.locator('.react-flow__node').nth(1).locator('.target');
   const from = (await source.boundingBox())!;
@@ -255,7 +255,7 @@ test('an unmapped wire blocks the first save and leaves Run unavailable', async 
   await page.mouse.down(); await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 }); await page.mouse.up();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('target argument');
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeDisabled();
   expect(starts).toBe(0);
 });
 
@@ -268,7 +268,7 @@ test('an active run locks mutation, supports cancellation, and keeps run evidenc
   } }));
   await connectRunnableProject(page);
   await saveDraft(page);
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cancel run', exact: true })).toBeVisible();
   const cancel = page.getByRole('button', { name: 'Cancel run', exact: true });
   await page.mouse.move(0, 0);
@@ -297,10 +297,10 @@ test('submission locks the draft before a delayed run request returns', async ({
   });
   await connectRunnableProject(page);
   await saveDraft(page);
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect(page.getByLabel('Flow name', { exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Run flow', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click({ force: true });
+  await expect(page.getByRole('button', { name: 'Run saved', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click({ force: true });
   expect(starts).toBe(1);
   release?.();
   await expect(page.getByLabel('Flow name', { exact: true })).toBeEnabled();
@@ -311,7 +311,7 @@ test('a bridge error returned while polling is shown verbatim', async ({ page })
   await page.route('**/api/runs/run-lost', async (route) => route.fulfill({ status: 401, json: { error: 'Execution bridge session expired' } }));
   await connectRunnableProject(page);
   await saveDraft(page);
-  await page.getByRole('button', { name: 'Run flow', exact: true }).click();
+  await page.getByRole('button', { name: 'Run saved', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Execution bridge session expired');
 });
 
@@ -322,7 +322,7 @@ test('search, filters, keyboard add, edits and reload preserve a draft', async (
   await expect(page.getByRole('button', { name: /^Add task / })).toHaveCount(1);
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await page.getByLabel('Search tasks', { exact: true }).fill('documents.read');
-  await page.getByRole('button', { name: 'Add task documents.read', exact: true }).focus();
+  await page.getByRole('button', { name: 'Add task Read', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('task-node')).toHaveCount(1);
   await openInspectorDetails(page);
@@ -344,7 +344,7 @@ test('search, filters, keyboard add, edits and reload preserve a draft', async (
 test('duplicate task instances have distinct identities and positions', async ({ page }) => {
   await page.goto('/');
   await clear(page);
-  const add = page.getByRole('button', { name: 'Add task documents.read', exact: true });
+  const add = page.getByRole('button', { name: 'Add task Read', exact: true });
   await add.click();
   await add.click();
   await expect.poll(async () => (await stored(page))?.nodes.length).toBe(2);
@@ -356,7 +356,7 @@ test('duplicate task instances have distinct identities and positions', async ({
 test('consecutive library additions use non-overlapping default positions', async ({ page }) => {
   await page.goto('/');
   await clear(page);
-  for (const task of ['documents.read', 'text.normalize', 'text.count_words']) {
+  for (const task of ['Read', 'Normalize', 'Count words']) {
     await page.getByRole('button', { name: `Add task ${task}`, exact: true }).click();
   }
   await expect.poll(async () => (await stored(page))?.nodes.length).toBe(3);
@@ -630,9 +630,9 @@ test('real SDK metadata imports tasks, not a reconstructed Python flow', async (
   await replace(page);
   await expect(page.getByText('Browser draft', { exact: true })).toBeVisible();
   await expect(page.getByTestId('task-node')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add task text.normalize', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Add task Normalize', exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: 'released', exact: true }).click();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).click();
   await expect(page.getByLabel('Node label', { exact: true })).toHaveValue('text.normalize');
   await expect(page.getByRole('complementary', { name: 'Node inspector' })).toContainText('1.1.0');
 });
@@ -777,7 +777,7 @@ test('JSON pending state spans fields and guided values follow raw JSON edits', 
   await showMore(page);
   await page.getByRole('button', { name: 'Connect project', exact: true }).click();
   await replace(page);
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).last().click();
   const first = (await page.getByTestId('task-node').getAttribute('data-node-id'))!;
   await node(page, first).click();
   const a = page.getByLabel('settingsA', { exact: true });
@@ -805,17 +805,17 @@ test('JSON pending state spans fields and guided values follow raw JSON edits', 
 
   await a.fill('{');
   await a.blur();
-  await page.getByRole('button', { name: 'Add task text.normalize', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add task Normalize', exact: true }).last().click();
   await expect(page.getByLabel('settingsA', { exact: true })).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Edit JSON', exact: true })).toBeEnabled();
 });
 
 test('includes the run control in draft actions and resizes persistent panels', async ({ page }) => {
   await page.goto('/');
-  const run = page.getByRole('button', { name: 'Run flow', exact: true });
+  const run = page.getByRole('button', { name: 'Run saved', exact: true });
   await expect(run).toBeDisabled();
   expect(await run.evaluate((element) => element.parentElement?.classList.contains('run-actions'))).toBe(true);
-  await expect(page.locator('.editor-toolbar').getByRole('button', { name: 'Run flow', exact: true })).toHaveCount(1);
+  await expect(page.locator('.editor-toolbar').getByRole('button', { name: 'Run saved', exact: true })).toHaveCount(1);
   await expect(page.locator('.run-actions')).toHaveCSS('border-left-width', '0px');
 
   const library = page.getByRole('separator', { name: 'Resize task library' });
@@ -836,7 +836,7 @@ test('replaces the header fit control with canvas fullscreen while retaining Rea
   await fullscreen.click();
   await expect(page.getByRole('button', { name: 'Exit canvas fullscreen', exact: true })).toBeVisible();
   expect(await page.locator('.canvas-stack').evaluate((element) => document.fullscreenElement === element)).toBe(true);
-  await expect(page.locator('.canvas-area').getByRole('button', { name: 'Run flow', exact: true })).toBeVisible();
+  await expect(page.locator('.canvas-area').getByRole('button', { name: 'Run saved', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Exit canvas fullscreen', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Enter canvas fullscreen', exact: true })).toBeVisible();
 });
@@ -867,7 +867,7 @@ test('pointer resizing honors both panel bounds and retains a 430px canvas after
 
 test('keeps the Run control right-aligned as canvas panels resize', async ({ page }) => {
   await page.goto('/');
-  const run = page.getByRole('button', { name: 'Run flow', exact: true });
+  const run = page.getByRole('button', { name: 'Run saved', exact: true });
   const aligned = async () => {
     await expect.poll(() => page.evaluate(() => {
       const button = document.querySelector('.run-actions button')!.getBoundingClientRect();
@@ -936,7 +936,7 @@ test('resizers provide the single visible vertical panel boundary', async ({ pag
 test('shared run control keeps the compact toolbar spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 750 });
   await page.goto('/');
-  const run = page.getByRole('button', { name: 'Run flow', exact: true });
+  const run = page.getByRole('button', { name: 'Run saved', exact: true });
   await expect(run).toHaveCSS('min-height', '34px');
   await expect(run).toHaveCSS('min-width', '96px');
   await page.setViewportSize({ width: 1600, height: 1000 });
